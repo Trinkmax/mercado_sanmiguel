@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { Perfil } from "@/lib/auth";
-import { hoyISO } from "@/lib/format";
+import { hoyCaja } from "@/lib/dia-caja";
 import type { Enums, Tables } from "@/lib/database.types";
 import type { CategoriaCliente } from "@/lib/segmentos";
 import type { CanonEntrada, IconoTarifa } from "@/components/porteria/tarifas";
@@ -195,7 +195,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /** "2026-08-19" válida y no futura; si no, hoy. */
 export function normalizarFechaCaja(fecha: string | undefined): string {
-  const hoy = hoyISO();
+  const hoy = hoyCaja();
   if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return hoy;
   if (fecha > hoy) return hoy;
   const d = new Date(`${fecha}T00:00:00`);
@@ -233,7 +233,7 @@ async function armarDatos(
   caja: Caja | null,
   conPrevias: boolean
 ): Promise<DatosCaja> {
-  const hoy = hoyISO();
+  const hoy = hoyCaja();
   const esHoy = fecha === hoy;
 
   const [
@@ -833,7 +833,7 @@ export async function cargarBandejaAdmin(perfil: Perfil): Promise<BandejaAdmin> 
 
   // Carga atrasada: una caja de portería de un día anterior puede entrar en la caja de
   // administración de ese mismo día (si está abierta o cerrada sin validar).
-  const hoy = hoyISO();
+  const hoy = hoyCaja();
   const diasAnteriores = [
     ...new Set((rendicionesRes.data ?? []).map((r) => r.fecha).filter((f) => f < hoy)),
   ];

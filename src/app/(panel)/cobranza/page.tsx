@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Footprints, PackageOpen, Truck, Users } from "lucide-react";
 import { requireRol } from "@/lib/auth";
-import { formatFecha, hoyISO, nivelDeuda, periodoActual } from "@/lib/format";
+import { formatFecha, nivelDeuda, periodoActual } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { diaAnteriorValido, primerDiaCaja } from "@/lib/dia-caja";
+import { diaAnteriorValido, hoyCaja, primerDiaCaja } from "@/lib/dia-caja";
 import {
   categoriasDeRol,
   type AvanceMes,
@@ -54,7 +54,7 @@ export default async function CobranzaPage({ searchParams }: { searchParams: Sp 
   const cobraPuesteros = categorias.includes("puestero");
   const cobraQuinteros = categorias.includes("quintero");
   const cobraAmbulantes = categorias.includes("ambulante");
-  const hoy = hoyISO();
+  const hoy = hoyCaja();
   const periodo = periodoActual();
   // Carga atrasada: el día anterior en cuya caja entran los cobros (null = la de hoy).
   const diaCaja = diaAnteriorValido(primero(params.fecha), hoy);

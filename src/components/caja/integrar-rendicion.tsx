@@ -7,7 +7,8 @@ import { ArrowDownToLine, Car, Check, Footprints, Printer, Tractor, Truck } from
 import { toast } from "sonner";
 import { integrarCajaPorteria, type ResultadoIntegracion } from "@/lib/actions/cajas";
 import { cn } from "@/lib/utils";
-import { formatARS, formatFecha, hoyISO } from "@/lib/format";
+import { formatARS, formatFecha } from "@/lib/format";
+import { hoyCaja } from "@/lib/dia-caja";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -136,7 +137,7 @@ export function BotonIntegrarRendicion({
   // Carga atrasada: la rendición de un día anterior puede entrar en la caja de administración
   // de ese mismo día. Si esa caja está abierta (se está cargando ese día), entra ahí sin
   // preguntar (04/11/2026: la del 03/11 se integró por error en la de hoy). Cerrada, se elige.
-  const puedeMismoDia = Boolean(r.adminMismoDia) && r.fecha < hoyISO();
+  const puedeMismoDia = Boolean(r.adminMismoDia) && r.fecha < hoyCaja();
   const destinoInicial = puedeMismoDia && r.adminMismoDia === "abierta" ? "mismo" : "hoy";
   const [destino, setDestino] = useState<"mismo" | "hoy">(destinoInicial);
   const enMismoDia = puedeMismoDia && destino === "mismo";

@@ -12,7 +12,7 @@ import {
   rutaComprobanteTransferencia,
 } from "@/lib/storage";
 import { cuitTieneOnceDigitos, formatFecha, hoyISO, limpiarCuit } from "@/lib/format";
-import { diaAnteriorValido } from "@/lib/dia-caja";
+import { diaAnteriorValido, hoyCaja } from "@/lib/dia-caja";
 import type { Json } from "@/lib/database.types";
 
 // ---------------------------------------------------------------------------
@@ -268,7 +268,8 @@ async function cajaParaCobrar(
   fechaCaja: string | undefined
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const tipo = rol === "guardia" ? "guardia" : "administracion";
-  const hoy = hoyISO();
+  // Día de caja (0068): de madrugada sigue siendo la caja del día anterior.
+  const hoy = hoyCaja();
   if (fechaCaja !== undefined && fechaCaja !== hoy) {
     const dia = diaAnteriorValido(fechaCaja, hoy);
     if (!dia) return { ok: false, error: "Ese día ya no se puede cargar. Volvé a Caja y elegí otro." };

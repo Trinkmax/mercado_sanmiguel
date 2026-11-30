@@ -4,7 +4,7 @@ import { requireRol } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { pendientesNav } from "@/lib/pendientes";
 import { formatARS, formatFecha, formatFechaLarga, hoyISO } from "@/lib/format";
-import { diaAnteriorValido } from "@/lib/dia-caja";
+import { diaAnteriorValido, hoyCaja } from "@/lib/dia-caja";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -78,13 +78,15 @@ export default async function PorteriaPage({ searchParams }: Props) {
   const fechaParam = primero(params.fecha);
   const vista: VistaPorteria = primero(params.vista) === "personal" ? "personal" : "canon";
   const esLider = perfil.rol === "lider";
-  const hoy = hoyISO();
+  // Día de caja (0068): de madrugada el canon sigue entrando en la caja del día anterior. El
+  // personal entra y sale por día calendario.
+  const hoy = hoyCaja();
   const fecha = esLider && esFechaISO(fechaParam) && fechaParam <= hoy ? fechaParam : hoy;
   const esHoy = fecha === hoy;
   // Carga atrasada (0048): el Líder carga el canon de un día anterior en la caja de portería
   // de ese día (abierta desde Caja).
   const cargaAtrasada = !esHoy && esLider && diaAnteriorValido(fecha, hoy) !== null;
-  const { inicio, fin } = rangoDiaAR(fecha);
+  const { inicio, fin } = rangoDiaAR(esHoy ? hoyISO() : fecha);
   // Solicitudes del portero con respuesta nueva (mismo cálculo, cacheado, que la navegación).
   const pendientesPromesa = perfil.rol === "porteria" ? pendientesNav(perfil) : null;
 

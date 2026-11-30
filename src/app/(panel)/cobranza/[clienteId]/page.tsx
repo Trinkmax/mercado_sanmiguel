@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Car, UserX } from "lucide-react";
 import { requireRol } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { centavosConBeneficio, formatARS, formatFecha, hoyISO, labelPeriodo, saldoCargo } from "@/lib/format";
-import { diaAnteriorValido } from "@/lib/dia-caja";
+import { centavosConBeneficio, formatARS, formatFecha, labelPeriodo, saldoCargo } from "@/lib/format";
+import { diaAnteriorValido, hoyCaja } from "@/lib/dia-caja";
 import {
   LABEL_CATEGORIA,
   categoriasDeRol,
@@ -148,7 +148,7 @@ export default async function CobrarClientePage({
     );
   }
 
-  const hoy = diaCaja ?? hoyISO();
+  const hoy = diaCaja ?? hoyCaja();
   const periodo = `${hoy.slice(0, 7)}-01`;
   const esAmbulante = categoria === "ambulante";
   const recibeCheques = !esJefe;
@@ -594,7 +594,7 @@ async function CobroCochera({
   // Solo el Jefe de Portería llega acá (los demás leen al cliente y cobran todo).
   const rol = "guardia" as const;
   const supabase = await createClient();
-  const hoy = diaCaja ?? hoyISO();
+  const hoy = diaCaja ?? hoyCaja();
   const { data: caja } = await supabase
     .from("cajas")
     .select("estado, reapertura_solicitada_en")

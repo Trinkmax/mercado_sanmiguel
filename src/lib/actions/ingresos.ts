@@ -6,8 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireRol } from "@/lib/auth";
 import { ok, fallo, type ActionResult } from "@/lib/actions/result";
 import { MIME_PERMITIDOS, TAMANO_MAX_BYTES, rutaComprobanteTransferencia } from "@/lib/storage";
-import { hoyISO } from "@/lib/format";
-import { diaAnteriorValido } from "@/lib/dia-caja";
+import { diaAnteriorValido, hoyCaja } from "@/lib/dia-caja";
 
 /**
  * Ingresos sin cliente (0053): lo que entra a la caja sin ser el cobro de un cliente, como la
@@ -77,7 +76,8 @@ export async function registrarIngreso(formData: FormData): Promise<ActionResult
   if (!parsed.success) return fallo(parsed.error.issues[0].message);
   const d = parsed.data;
 
-  const hoy = hoyISO();
+  // Día de caja (0068): de madrugada la venta entra en la caja del día anterior.
+  const hoy = hoyCaja();
   const dia = d.fechaCaja === undefined || d.fechaCaja === hoy ? null : diaAnteriorValido(d.fechaCaja, hoy);
   if (d.fechaCaja !== undefined && d.fechaCaja !== hoy && !dia) {
     return fallo("Ese día ya no se puede cargar. Volvé a Caja y elegí otro.");

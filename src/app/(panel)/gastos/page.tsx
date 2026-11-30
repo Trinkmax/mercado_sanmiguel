@@ -3,14 +3,13 @@ import { CalendarClock, ChevronDown, Plus, Receipt, Settings, Shuffle, X } from 
 import { requireRol } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
-  TZ_AR,
   formatARS,
-  hoyISO,
   labelPeriodo,
   periodoActual,
   redondear2,
   sumarMeses,
 } from "@/lib/format";
+import { hoyCaja, inicioDiaCaja } from "@/lib/dia-caja";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -41,14 +40,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const COLUMNAS_GASTO =
   "id, descripcion, tipo, automatico, monto, estado, vencimiento, periodo, fecha_pago, medio_pago, pagado_desde, pagado_por, pagado_en, factura_path, comprobante_validado, notas, pago_revertido_por, pago_revertido_en, pago_revertido_motivo, rubro:rubros_gasto(codigo, nombre), caja:cajas(fecha)";
-
-/** "YYYY-MM-DD" (Argentina) de un momento: ¿el pago se registró hoy? */
-const diaAR = new Intl.DateTimeFormat("en-CA", {
-  timeZone: TZ_AR,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 function GrupoGastos({
   titulo,
@@ -83,7 +74,8 @@ export default async function GastosPage({
   const cajaParam = UUID.test(sp.caja ?? "") ? sp.caja! : null;
   // En el mes actual se ven también los impagos de meses anteriores: no quedan escondidos.
   const esMesActual = periodo === periodoActual();
-  const hoy = hoyISO();
+  // Día de caja (0068): de madrugada se paga desde la caja del día anterior.
+  const hoy = hoyCaja();
   // Tesorería paga casi siempre desde el banco; Administración y el Líder, de la caja.
   const preferirCaja = perfil.rol !== "tesoreria";
   const puedeOperar = true; // admin, tesorería y el Líder (§1.3) operan todo.
@@ -132,7 +124,7 @@ export default async function GastosPage({
           .select(COLUMNAS_GASTO)
           .eq("estado", "pagado")
           .lt("periodo", periodo)
-          .gte("pagado_en", `${hoy}T00:00:00-03:00`)
+          .gte("pagado_en", inicioDiaCaja(hoy))
           .limit(100)
       : null,
     supabase.from("saldos_iniciales").select("medio, fecha").eq("moneda", "ARS"),
@@ -286,7 +278,7 @@ export default async function GastosPage({
   const pagadosSinFactura = pagados.filter((g) => !g.facturaPath).length;
   // Lo pagado hoy (el último arriba) queda a la vista aunque Pagados esté cerrado: el
   // paso siguiente a pagar es adjuntar la factura. El resto se pliega.
-  const esDeHoy = (g: GastoFila) => g.pagadoEn !== null && diaAR.format(new Date(g.pagadoEn)) === hoy;
+  const esDeHoy = (g: GastoFila) => g.pagadoEn !== null && hoyCaja(new Date(g.pagadoEn)) === hoy;
   const pagadosHoy = pagados
     .filter(esDeHoy)
     .sort((a, b) => (b.pagadoEn ?? "").localeCompare(a.pagadoEn ?? ""));

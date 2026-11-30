@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ArrowRight, CalendarClock, CalendarX2, PackageOpen, Stamp, TriangleAlert, Truck } from "lucide-react";
 import { CajaRegistradora } from "@/components/shared/iconos";
 import type { Rol } from "@/lib/auth";
-import { formatFecha, hoyISO } from "@/lib/format";
-import { diaAnteriorValido } from "@/lib/dia-caja";
+import { formatFecha } from "@/lib/format";
+import { diaAnteriorValido, hoyCaja } from "@/lib/dia-caja";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CanonDelDia } from "@/components/porteria/canon-del-dia";
@@ -51,7 +51,7 @@ export function VistaCaja({
 }) {
   const { caja, tipo, esHoy, fecha, arqueo } = datos;
   const porteria = tipo === "guardia";
-  const permisos = permisosCaja(rol, tipo, caja, hoyISO());
+  const permisos = permisosCaja(rol, tipo, caja, hoyCaja());
   // Carga atrasada (0048): la caja de un día anterior se puede abrir y cargar después.
   const diaCargable = !esHoy && diaAnteriorValido(fecha) !== null;
 

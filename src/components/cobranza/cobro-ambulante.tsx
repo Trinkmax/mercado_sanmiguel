@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { formatARS, formatFecha, hoyISO } from "@/lib/format";
+import { formatARS, formatFecha } from "@/lib/format";
+import { hoyCaja } from "@/lib/dia-caja";
 import {
   cobrarDiario,
   type InputCobroDiario,
@@ -104,7 +105,7 @@ export function CobroAmbulante({
   const router = useRouter();
   // El día de referencia es el de la caja: hoy o, en una carga atrasada, ese día anterior
   // (los días que paga se cuentan desde ahí, igual que cobrar_diario).
-  const hoy = fechaCaja ?? hoyISO();
+  const hoy = fechaCaja ?? hoyCaja();
   const diaAnterior = Boolean(fechaCaja);
   const pagoHasta = pagados.reduce<string | null>(
     (max, p) => (!max || p.hasta > max ? p.hasta : max),

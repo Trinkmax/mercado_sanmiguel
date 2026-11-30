@@ -2,14 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { CalendarDays } from "lucide-react";
-import { hoyISO } from "@/lib/format";
+import { hoyCaja } from "@/lib/dia-caja";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /** Para el Líder: ver la garita de otro día (?fecha=), sin perder la pestaña (?vista=). */
 export function SelectorFecha({ fecha }: { fecha: string }) {
   const router = useRouter();
-  const hoy = hoyISO();
+  const hoy = hoyCaja();
 
   function ir(valor: string) {
     if (!valor) return;

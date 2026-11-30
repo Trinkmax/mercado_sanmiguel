@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireRol } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { formatFecha, hoyISO } from "@/lib/format";
-import { diaAnteriorValido } from "@/lib/dia-caja";
+import { formatFecha } from "@/lib/format";
+import { diaAnteriorValido, hoyCaja } from "@/lib/dia-caja";
 import { PageHeader } from "@/components/shared/page-header";
 import { CobroIngreso } from "@/components/cobranza/cobro-ingreso";
 import {
@@ -34,7 +34,7 @@ function primero(v: string | string[] | undefined): string | undefined {
 export default async function CobroIngresoPage({ searchParams }: { searchParams: Sp }) {
   const perfil = await requireRol("admin", "lider");
   const params = await searchParams;
-  const hoy = hoyISO();
+  const hoy = hoyCaja();
   const diaCaja = diaAnteriorValido(primero(params.fecha), hoy);
   const fechaCaja = diaCaja ?? hoy;
   const conceptoPedido = primero(params.concepto);

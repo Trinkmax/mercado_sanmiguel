@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { CalendarDays } from "lucide-react";
-import { hoyISO } from "@/lib/format";
+import { hoyCaja } from "@/lib/dia-caja";
 import { Input } from "@/components/ui/input";
 
 /**
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
  */
 export function SelectorDiaCaja({ fecha, tipo }: { fecha: string; tipo?: "administracion" | "guardia" }) {
   const router = useRouter();
-  const hoy = hoyISO();
+  const hoy = hoyCaja();
 
   function ir(valor: string) {
     if (!valor || valor > hoy) return;

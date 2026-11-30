@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { fechaLocal, hoyISO } from "@/lib/format";
+import { hoyCaja } from "@/lib/dia-caja";
 import type { Arqueo } from "@/components/caja/arqueo-tipos";
 import {
   rangoUltimosDias,
@@ -87,7 +88,7 @@ export async function cajaDeHoy(
     .select("id, estado")
     .eq("org_id", org)
     .eq("tipo", tipo)
-    .eq("fecha", hoyISO())
+    .eq("fecha", hoyCaja())
     .maybeSingle();
   if (!caja) return null;
   const { data, error } = await supabase.rpc("arqueo_caja", { p_caja: caja.id });

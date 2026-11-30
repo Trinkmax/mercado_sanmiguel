@@ -7,8 +7,7 @@ import { requireRol } from "@/lib/auth";
 import { ok, fallo, type ActionResult } from "@/lib/actions/result";
 import type { Enums } from "@/lib/database.types";
 import { parsearArqueo, type Arqueo } from "@/components/caja/arqueo-tipos";
-import { diaAnteriorValido } from "@/lib/dia-caja";
-import { hoyISO } from "@/lib/format";
+import { diaAnteriorValido, hoyCaja } from "@/lib/dia-caja";
 
 /** El tipo vive en components/caja/arqueo-tipos.ts (contrato §6.10); se re-expone por compatibilidad. */
 export type { Arqueo } from "@/components/caja/arqueo-tipos";
@@ -59,7 +58,7 @@ export async function abrirCaja(
   await requireRol("admin", "guardia", "lider");
   const parsed = tipoCajaSchema.safeParse(tipo);
   if (!parsed.success) return fallo("El tipo de caja no es válido.");
-  const hoy = hoyISO();
+  const hoy = hoyCaja();
   const dia = fecha === undefined || fecha === hoy ? null : diaAnteriorValido(fecha, hoy);
   if (fecha !== undefined && fecha !== hoy && !dia) {
     return fallo("Ese día no se puede abrir: elegí uno de los últimos dos meses.");
@@ -122,7 +121,7 @@ export async function integrarCajaPorteria(
   if (!parsedObs.success) return fallo(parsedObs.error.issues[0].message);
   const parsedEfectivo = efectivoRecibidoSchema.safeParse(efectivoRecibido);
   if (!parsedEfectivo.success) return fallo(parsedEfectivo.error.issues[0].message);
-  const hoy = hoyISO();
+  const hoy = hoyCaja();
   const diaDestino =
     fechaDestino === undefined || fechaDestino === hoy ? null : diaAnteriorValido(fechaDestino, hoy);
   if (fechaDestino !== undefined && fechaDestino !== hoy && !diaDestino) {
