@@ -16,7 +16,9 @@ import {
   formatPorcentaje,
   montoConcepto,
   PASO_CANTIDAD,
+  sumarMeses,
 } from "@/lib/format";
+import { nombreMes } from "@/lib/mes-anterior";
 import { LABEL_CATEGORIA, type CategoriaCliente } from "@/lib/segmentos";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,7 @@ import {
   textoMesCorregido,
   type CargoDelMes,
   type ImpactoDelMes,
+  type MesGenerado,
 } from "@/components/clientes/rige-desde";
 import {
   AYUDA_CONCEPTO,
@@ -66,8 +69,10 @@ export type ItemConcepto = {
   segmento: string | null;
   /** Tiene un cambio esperando la aprobación del Líder: no se toca hasta que se resuelva. */
   pendiente?: boolean;
-  /** Lo que ya se le generó de este concepto en el mes en curso (0057: «¿desde cuándo rige?»). */
+  /** Lo que ya se le generó de este concepto en el mes generado (0057: «¿desde cuándo rige?»). */
   delMes?: CargoDelMes | null;
+  /** El precio que tenía en ese mes, si ya pasó (0069); si no, el de hoy. */
+  precioDelMes?: number | null;
 };
 
 /** Un concepto que se pidió agregar y espera la aprobación del Líder. */
@@ -87,6 +92,8 @@ export type ConceptoDisponible = {
   precio: number;
   descuentoPp: number;
   segmento: string | null;
+  /** El precio que tenía en el mes generado, si ya pasó (0069); si no, el de hoy. */
+  precioDelMes?: number | null;
 };
 
 function textoComoPaga(cuotas: number): string {
@@ -128,10 +135,11 @@ export function ConceptosCliente({
   cuotasPedidas?: number | null;
   rol: Rol;
   /**
-   * El mes en curso ("2026-10-01") si ya está generado: un cambio que toca lo de este mes
-   * pregunta si rige desde ya (y corrige lo generado) o desde el que viene (0057).
+   * El mes en curso si ya está generado o, los primeros días, el que acaba de pasar (0069): un
+   * cambio que toca lo de ese mes pregunta si rige desde ahí (y corrige lo generado) o desde el
+   * que sigue (0057).
    */
-  mesGenerado?: string | null;
+  mesGenerado?: MesGenerado | null;
 }) {
   const directo = aplicaDirectoRol(rol);
   // Lo que el rol no puede tocar (la cochera de un ambulante, para el Jefe) se ve sin controles.
@@ -168,7 +176,7 @@ export function ConceptosCliente({
               <CardDescription>
                 Aparte de lo que paga por día, en un pago por mes.
                 {puedeCambiar
-                  ? ` ${textoCuandoRige(mesGenerado)}${directo ? "" : " Cada cambio lo aprueba el Líder de Procesos."}`
+                  ? ` ${textoCuandoRige(mesGenerado, directo)}${directo ? "" : " Cada cambio lo aprueba el Líder de Procesos."}`
                   : ""}
               </CardDescription>
             </CardHeader>
@@ -238,7 +246,7 @@ export function ConceptosCliente({
       <Alert>
         <Info className="size-4" />
         <AlertDescription>
-          {textoCuandoRige(mesGenerado)}
+          {textoCuandoRige(mesGenerado, directo)}
           {!directo ? " Cada cambio lo revisa y aprueba el Líder de Procesos." : null}
         </AlertDescription>
       </Alert>
@@ -297,10 +305,18 @@ export function ConceptosCliente({
   );
 }
 
-/** Cuándo entra un cambio: con el mes ya generado, se pregunta (0057). */
-function textoCuandoRige(mesGenerado: string | null): string {
-  if (!mesGenerado) return "Los cambios rigen desde la próxima facturación mensual.";
-  return "Este mes ya está generado: al cambiar algo que toca lo de este mes, te preguntamos si rige desde ya (y se corrige lo generado) o desde el mes que viene.";
+/**
+ * Cuándo entra un cambio: con el mes ya generado, se pregunta (0057). Los primeros días del mes,
+ * por el que acaba de pasar (0069). Lo de meses más viejos lo corrige el Líder, cargo por cargo.
+ */
+function textoCuandoRige(mes: MesGenerado | null, directo: boolean): string {
+  const otrosMeses = directo ? " Lo de otros meses que ya pasaron se corrige en «Cuenta»." : "";
+  if (!mes) return `Los cambios rigen desde la próxima facturación mensual.${otrosMeses}`;
+  if (mes.venceNuevo) {
+    const sigue = nombreMes(sumarMeses(mes.periodo, 1));
+    return `${sigue.charAt(0).toUpperCase() + sigue.slice(1)} todavía no se generó: lo que cambies entra con la próxima facturación. Si también estaba mal en ${nombreMes(mes.periodo)}, te preguntamos si lo corregimos.${otrosMeses}`;
+  }
+  return `Este mes ya está generado: al cambiar algo que toca lo de este mes, te preguntamos si rige desde ya (y se corrige lo generado) o desde el mes que viene.${otrosMeses}`;
 }
 
 /** Ambulante que alquila: qué se le cobra por mes, aparte de los días ("Aparte, la quinta se
@@ -345,7 +361,7 @@ function ListaConceptos({
   directo: boolean;
   /** El rol no puede tocar esta fila (se ve sin controles). */
   soloLectura: (item: ItemConcepto) => boolean;
-  mesGenerado: string | null;
+  mesGenerado: MesGenerado | null;
 }) {
   const { total, conBeneficio } = totalMensual(items.filter((i) => i.activo));
   const grupos = GRUPOS_CONCEPTO.map((g) => ({
@@ -426,7 +442,7 @@ function AgregarConcepto({
   categoria: CategoriaCliente;
   disponibles: ConceptoDisponible[];
   directo: boolean;
-  mesGenerado: string | null;
+  mesGenerado: MesGenerado | null;
 }) {
   const router = useRouter();
   const [pendiente, startTransition] = useTransition();
@@ -440,8 +456,12 @@ function AgregarConcepto({
 
   function agregar() {
     if (!concepto) return;
-    // Con el mes ya generado: ¿se le carga también este mes?
-    const impacto = impactoDelMes(mesGenerado, null, montoConcepto(cantidad, concepto.precio, porcentaje));
+    // Con el mes ya generado: ¿se le carga también ese mes? (con el precio que tenía entonces)
+    const impacto = impactoDelMes(
+      mesGenerado,
+      null,
+      montoConcepto(cantidad, concepto.precioDelMes ?? concepto.precio, porcentaje)
+    );
     if (impacto) {
       setPregunta(impacto);
       return;
@@ -475,7 +495,7 @@ function AgregarConcepto({
       } else {
         toast.success(TOAST_ENVIADO_APROBACION, {
           description: `${concepto.nombre} se suma a la carpeta cuando lo apruebe${
-            corrige ? ", y ahí se le carga también este mes" : ""
+            corrige ? `, y ahí se le carga también ${nombreMes(corrige.periodo)}` : ""
           }.`,
         });
       }
@@ -720,8 +740,8 @@ function FilaConcepto({
   item: ItemConcepto;
   clienteId: string;
   directo: boolean;
-  /** El mes en curso si ya está generado (0057: «¿desde cuándo rige?»). */
-  mesGenerado?: string | null;
+  /** El mes ya generado por el que se pregunta (0057: «¿desde cuándo rige?»). */
+  mesGenerado?: MesGenerado | null;
   /** Ambulante: solo el interruptor para dejar de facturarlo (sin cantidad). */
   soloApagar?: boolean;
   /** La categoría del cliente ("quintero") cuando el concepto ya no le corresponde (quedó
@@ -741,7 +761,9 @@ function FilaConcepto({
   const ayuda = AYUDA_CONCEPTO[item.codigo];
   // Ya hay un cambio de esta fila esperando al Líder: no se manda otro encima.
   const esperando = Boolean(item.pendiente) && !directo;
-  // 0057: con el mes ya generado, un cambio que toca lo de este mes pregunta desde cuándo rige.
+  // 0057: con el mes ya generado, un cambio que toca lo de ese mes pregunta desde cuándo rige. Lo
+  // de un mes que ya pasó se compara con el precio que tenía (0069).
+  const precioDelMes = item.precioDelMes ?? item.precio;
   const [pregunta, setPregunta] = useState<
     { impacto: ImpactoDelMes; accion: { tipo: "cantidad" } | { tipo: "activo"; valor: boolean } } | null
   >(null);
@@ -752,7 +774,7 @@ function FilaConcepto({
 
   function guardarCantidad() {
     if (!sucio) return;
-    const impacto = impactoDelMes(mesGenerado, item.delMes ?? null, montoConcepto(cantidad, item.precio, porcentaje));
+    const impacto = impactoDelMes(mesGenerado, item.delMes ?? null, montoConcepto(cantidad, precioDelMes, porcentaje));
     if (impacto) {
       setPregunta({ impacto, accion: { tipo: "cantidad" } });
       return;
@@ -787,7 +809,7 @@ function FilaConcepto({
       } else {
         toast.success(TOAST_ENVIADO_APROBACION, {
           description: `${item.nombre} sigue en ${texto(item.cantidad, item.porcentaje)} hasta que lo apruebe${
-            corrige ? "; ahí se corrige también este mes" : ""
+            corrige ? `; ahí se corrige también ${nombreMes(corrige.periodo)}` : ""
           }.`,
         });
         setCantidad(item.cantidad);
@@ -801,7 +823,7 @@ function FilaConcepto({
     const impacto = impactoDelMes(
       mesGenerado,
       item.delMes ?? null,
-      valor ? montoConcepto(item.cantidad, item.precio, item.porcentaje) : 0
+      valor ? montoConcepto(item.cantidad, precioDelMes, item.porcentaje) : 0
     );
     if (impacto) {
       // El interruptor no se mueve hasta que elija desde cuándo.
@@ -832,8 +854,8 @@ function FilaConcepto({
       } else {
         toast.success(TOAST_ENVIADO_APROBACION, {
           description: valor
-            ? `${item.nombre} se vuelve a facturar cuando lo apruebe${corrige ? ", también este mes" : ""}.`
-            : `${item.nombre} se sigue facturando hasta que apruebe la baja${corrige ? "; ahí se anula también lo de este mes" : ""}.`,
+            ? `${item.nombre} se vuelve a facturar cuando lo apruebe${corrige ? `, también ${nombreMes(corrige.periodo)}` : ""}.`
+            : `${item.nombre} se sigue facturando hasta que apruebe la baja${corrige ? `; ahí se anula también lo de ${nombreMes(corrige.periodo)}` : ""}.`,
         });
         setActivo(item.activo);
       }

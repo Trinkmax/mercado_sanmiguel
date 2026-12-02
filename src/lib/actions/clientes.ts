@@ -168,12 +168,14 @@ function revalidarCliente(clienteId?: string | null) {
   revalidatePath("/cobranza");
 }
 
-/** Un cambio que rige desde el mes en curso corrige cargos ya generados (0057): cambian también
- * lo que se cobra, la facturación y el inicio. */
+/** Corregir lo ya generado (0057, 0069) cambia también lo que se cobra, la facturación, el inicio y
+ * los reportes de ese mes. */
 function revalidarMesCorregido() {
   revalidatePath("/cobranza", "layout");
   revalidatePath("/facturacion");
   revalidatePath("/inicio");
+  revalidatePath("/reportes");
+  revalidatePath("/libres-deuda");
 }
 
 /** "todo junto" · "en 4 veces (semanal)" · "todos los días" · "en 17 veces" */
@@ -273,16 +275,26 @@ const schemaPorcentaje = z.preprocess(
     .refine((v) => Math.round(v * 100) === v * 100, "El porcentaje admite hasta 2 decimales")
 );
 
+const schemaPrimerDiaDelMes = z.string().regex(/^\d{4}-\d{2}-01$/, "Elegí desde qué mes rige el cambio");
+
 /**
- * Desde qué mes rige un cambio de la carpeta (pedido del 29/10/2026): si es el mes en curso, al
- * aplicarse corrige lo que ya se generó de ese concepto (o le carga el mes si no lo tenía); si
- * es el que viene, el mes en curso queda como se generó (0057). Se manda solo cuando el mes en
- * curso ya está generado: si no, el cambio entra solo al generarlo.
+ * Desde qué mes rige un cambio de la carpeta (pedido del 29/10/2026): si es un mes ya generado, al
+ * aplicarse corrige lo que se generó de ese concepto (o le carga el mes si no lo tenía); si es el
+ * que sigue, lo generado queda como está (0057). Se pregunta por el mes en curso o, si todavía no
+ * se generó, por el que acaba de pasar (0069). Sin ninguno de los dos, el cambio entra solo al
+ * generar. Lo de meses más viejos se corrige cargo por cargo (corregirCargoPasado).
  */
-const schemaRigeDesde = z
-  .string()
-  .regex(/^\d{4}-\d{2}-01$/, "Elegí desde qué mes rige el cambio")
-  .refine((v) => v >= periodoActual(), "El cambio no puede regir desde un mes que ya pasó. Recargá la página.")
+const schemaRigeDesde = schemaPrimerDiaDelMes
+  .refine(
+    (v) => v >= sumarMeses(periodoActual(), -1),
+    "Ese mes es muy viejo para corregirlo desde acá: corregilo desde «Cuenta». Recargá la página."
+  )
+  .optional();
+
+/** Desde cuándo paga un cliente nuevo (0065): del mes en curso en adelante. Lo de antes lo carga el
+ * Líder con «Cargar un mes anterior». */
+const schemaPagaDesde = schemaPrimerDiaDelMes
+  .refine((v) => v >= periodoActual(), "No puede pagar desde un mes que ya pasó. Recargá la página.")
   .optional();
 
 /** " · rige desde octubre de 2026": va en el resumen del cambio (y en el motivo del cargo corregido). */
@@ -330,7 +342,7 @@ export async function crearCliente(
     .extend({
       conceptos: schemaConceptosAlta,
       // 0065: con el mes en curso ya generado, desde qué mes paga (si es este, se le carga).
-      corregirDesde: schemaRigeDesde,
+      corregirDesde: schemaPagaDesde,
       // Un uuid por intento: doble toque o reintento sin red = una sola alta (§4.0-5).
       ref: z.uuid("Recargá la página y probá de nuevo.").optional(),
     })
@@ -1010,6 +1022,93 @@ export async function corregirCargo(
     pagado: Number(r.pagado ?? 0),
     liberado: Number(r.liberado ?? 0),
     aplicado: Number(r.aplicado ?? 0),
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Corregir un mes que ya pasó                                         */
+/* ------------------------------------------------------------------ */
+
+/** Cómo queda la cuenta al corregir un cargo de un mes que ya pasó (corregir_cargo_pasado, 0069). */
+export type MesPasadoCorregido = {
+  /** Ya estaba hecho (doble toque, o un reintento después de un corte): no se hizo nada. */
+  repetido: boolean;
+  montoAnterior: number;
+  /** null = quedó anulado, sin reemplazo. */
+  montoNuevo: number | null;
+  descripcionNueva: string | null;
+  /** Cuándo vence el cargo corregido. */
+  vencimiento: string | null;
+  /** Lo que falta pagar de ese cargo. */
+  falta: number;
+  /** De lo que ya había pagado: lo que quedó en el cargo corregido y lo que se liberó. */
+  pagado: number;
+  liberado: number;
+  /** Lo que se cubrió en el acto con lo liberado o con su saldo a favor. */
+  aplicado: number;
+  debeAntes: number;
+  debeDespues: number;
+  favorAntes: number;
+  favorDespues: number;
+};
+
+/**
+ * Pedido del mercado (audios del 02/12/2026: "me sigue figurando como deuda", "tendríamos que ver
+ * la forma de que lo podamos hacer nosotros"): el Líder corrige un cargo suelto de un mes que ya
+ * pasó, sin tocar la carpeta (RPC corregir_cargo_pasado, 0069). Lo anula, le cambia la cantidad o
+ * el porcentaje con el precio de ese mes, o vuelve a cargar uno que se anuló por error. Lo pagado
+ * pasa al corregido y lo que sobra le queda a favor. Con `simular` la base hace la cuenta y la
+ * deshace: es la vista previa del diálogo, no guarda nada.
+ */
+export async function corregirCargoPasado(input: unknown): Promise<ActionResult<MesPasadoCorregido>> {
+  await requireRol("lider");
+  const parsed = z
+    .object({
+      cargoId: z.uuid("No encontramos ese cargo. Recargá la página."),
+      clienteId: z.uuid("No encontramos el cliente. Recargá la página."),
+      accion: z.enum(["anular", "corregir", "recuperar"], { error: "Elegí qué está mal en ese cargo." }),
+      motivo: z.string().trim().max(300, "El motivo es demasiado largo (hasta 300 letras)").optional(),
+      cantidad: schemaCantidad.optional(),
+      porcentaje: schemaPorcentaje.optional(),
+      simular: z.boolean().optional(),
+    })
+    .safeParse(input);
+  if (!parsed.success) return fallo(parsed.error.issues[0].message);
+  const { cargoId, clienteId, accion, motivo, cantidad, porcentaje } = parsed.data;
+  const simular = parsed.data.simular === true;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("corregir_cargo_pasado", {
+    p_cargo: cargoId,
+    p_accion: accion,
+    p_motivo: motivo || undefined,
+    ...(accion === "corregir" ? { p_cantidad: cantidad, p_porcentaje: porcentaje } : {}),
+    p_simular: simular,
+  });
+  if (error) return fallo(error.message);
+
+  if (!simular) {
+    revalidarCliente(clienteId);
+    revalidarMesCorregido();
+    revalidatePath("/mapa");
+  }
+
+  const r = (data ?? {}) as Record<string, unknown>;
+  const numero = (clave: string) => Number(r[clave] ?? 0);
+  return ok({
+    repetido: r.repetido === true,
+    montoAnterior: numero("monto_anterior"),
+    montoNuevo: r.monto_nuevo === null || r.monto_nuevo === undefined ? null : Number(r.monto_nuevo),
+    descripcionNueva: typeof r.descripcion_nueva === "string" ? r.descripcion_nueva : null,
+    vencimiento: typeof r.vencimiento === "string" ? r.vencimiento : null,
+    falta: numero("falta"),
+    pagado: numero("pagado"),
+    liberado: numero("liberado"),
+    aplicado: numero("aplicado"),
+    debeAntes: numero("debe_antes"),
+    debeDespues: numero("debe_despues"),
+    favorAntes: numero("favor_antes"),
+    favorDespues: numero("favor_despues"),
   });
 }
 

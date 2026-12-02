@@ -142,6 +142,20 @@ function pasoSolapas(jefe: boolean): Paso {
   };
 }
 
+/** El Líder, con «Cuenta» abierta: corregir lo que se le cobró en un mes que ya pasó (0069). */
+const pasoMesPasado: Paso = {
+  id: "mes-pasado",
+  ruta: FICHA,
+  entrar: FILA,
+  ancla: "clientes-corregir-mes-pasado",
+  titulo: "¿Se le cobró mal un mes?",
+  texto:
+    "En «Cuenta», lo que se le cobró en un mes que ya pasó tiene «Corregir o anular». Elegís qué está mal (no le corresponde, o paga otra cantidad o porcentaje), ves cómo queda su cuenta y contás por qué.",
+  consejo:
+    "Lo que ya pagó no se pierde: pasa al corregido y lo que sobra le queda a favor. Si anulaste algo por error, tocá «Volver a cargarlo».",
+  opcional: true,
+};
+
 // «Qué paga»: si la persona tocó la pestaña se señala la primera fila. Si tocó «Siguiente»
 // sin abrirla, la pestaña sigue cerrada (ver arriba): se señala la pestaña (última ancla) para
 // que la toque, con la pantalla de ejemplo.
@@ -377,6 +391,7 @@ function pasosLider(): Paso[] {
     pasoBuscar(false, true),
     pasoAbrir(false),
     pasoArriba(false),
+    pasoMesPasado,
     pasoSolapas(false),
     pasoQuePaga(true),
     pasoPorcentaje,
@@ -390,7 +405,7 @@ function pasosLider(): Paso[] {
         "Lo que vos cambiás se aplica en el acto, sin esperar a nadie. Corregís sus datos con «Editar» y lo que paga en «Qué paga» (por ejemplo, el galpón al 110 %). Apenas guardás, queda hecho.",
       pantalla: PantallaGuardarDirecto,
       consejo:
-        "Si el mes ya está generado, te pregunta desde cuándo rige: desde este mes (corrige lo que ya se generó) o desde el que viene.",
+        "Te pregunta desde cuándo rige: desde el último mes generado (corrige lo que se le cobró) o desde el que sigue.",
       sinAncla: { pantalla: PantallaGuardarDirecto },
     },
     {

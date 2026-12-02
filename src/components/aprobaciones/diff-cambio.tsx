@@ -330,7 +330,8 @@ function ListaAlta({
 
 /**
  * Un cambio de la carpeta con «desde cuándo rige» (0057): si el mes ya estaba generado, al
- * aprobarlo se corrige lo de ese mes (o se le carga); si rige desde el que viene, no se toca.
+ * aprobarlo se corrige lo de ese mes (o se le carga), aunque ya haya pasado (0069); si rige desde
+ * el que viene, no se toca.
  */
 function RigeDesde({ cambio }: { cambio: CambioFila }) {
   const esAlta = cambio.entidad === "cliente" && cambio.accion === "alta";
@@ -359,11 +360,17 @@ function RigeDesde({ cambio }: { cambio: CambioFila }) {
   return (
     <p className="mt-2 flex items-start gap-2 rounded-lg bg-muted/60 px-4 py-2.5 text-sm">
       <CalendarCheck className="mt-0.5 size-4 shrink-0 text-primary" strokeWidth={2} />
-      {desde <= actual ? (
+      {desde < actual ? (
         <span>
-          Rige desde <span className="font-semibold">{labelPeriodo(desde).toLowerCase()}</span>, que ya está
-          generado: al aprobarlo se corrige lo de este mes (lo pagado pasa al corregido; lo que sobre, a su
-          favor).
+          Rige desde <span className="font-semibold">{labelPeriodo(desde).toLowerCase()}</span>, que ya pasó: al
+          aprobarlo se corrige lo que se le generó desde ese mes, con los precios de entonces (lo pagado pasa al
+          corregido; lo que sobre, a su favor).
+        </span>
+      ) : desde === actual ? (
+        <span>
+          Rige desde <span className="font-semibold">{labelPeriodo(desde).toLowerCase()}</span>: si ya se generó, al
+          aprobarlo se corrige (lo pagado pasa al corregido; lo que sobre, a su favor). Lo de antes queda como
+          está.
         </span>
       ) : (
         <span>

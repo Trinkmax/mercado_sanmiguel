@@ -18,7 +18,7 @@ import {
 } from "@/lib/format";
 import { categoriasDeRol, type CategoriaCliente } from "@/lib/segmentos";
 import { primerMesDelSistema, textoPrimerMes } from "@/lib/deuda-pasada";
-import { MESES_ATRAS, mesesParaCargar, renglonDeCarpeta } from "@/lib/mes-anterior";
+import { MESES_ATRAS, mesesParaCargar, nombreMes, renglonDeCarpeta, vencimientoEnMes } from "@/lib/mes-anterior";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,7 +42,9 @@ import { AnularDeuda } from "@/components/clientes/anular-deuda";
 import { CargarMesAnterior } from "@/components/clientes/cargar-mes-anterior";
 import { NoVino } from "@/components/cobranza/no-vino";
 import { CorregirCargo, type CargoParaCorregir } from "@/components/clientes/corregir-cargo";
+import { CorregirMesPasado, VolverACargar, type CargoPasado } from "@/components/clientes/corregir-mes-pasado";
 import { ConceptosCliente } from "@/components/clientes/conceptos-cliente";
+import type { CargoDelMes, MesGenerado } from "@/components/clientes/rige-desde";
 import { DocumentosCliente } from "@/components/clientes/documentos-cliente";
 import { PagosRecibidos } from "@/components/clientes/pagos-recibidos";
 import { ChipCategoria } from "@/components/clientes/chip-categoria";
@@ -107,6 +109,14 @@ function beneficioDelCargo(
   if (c.estado === "pagado") return Math.round(sinPagar * 100) / 100;
   if (c.estado === "pendiente" || c.estado === "parcial") return Math.round(Math.max(sinPagar - saldo, 0) * 100) / 100;
   return 0;
+}
+
+/**
+ * Cuándo vence un mes de la cuenta: lo que está en pie (lo anulado no manda). Un cargo con otra
+ * fecha (lo que se le cargó o se le corrigió después) la dice en su renglón.
+ */
+function vencimientoDelMes(cargos: { estado: string; vencimiento: string }[]): string {
+  return (cargos.find((c) => c.estado !== "anulado") ?? cargos[0]).vencimiento;
 }
 
 /** Pantalla simple (no 404) cuando el cliente es de otra categoría (§6 M4-2). */
@@ -348,17 +358,20 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
     lugaresJefeRes,
     medidoresJefeRes,
     porCorregirRes,
+    pasadosRes,
     primerMes,
     generadosRes,
   ] = await Promise.all([
     supabase
       .from("cargos")
       .select(
-        "id, codigo, descripcion, periodo, vencimiento, estado, monto, monto_pagado, descuento_pronto_pago, origen, reconocimiento, semanas_no_vino, creado_por, creado_en, anulado_por, anulado_en, anulado_motivo"
+        "id, codigo, descripcion, periodo, vencimiento, estado, monto, monto_pagado, descuento_pronto_pago, origen, reconocimiento, semanas_no_vino, creado_por, creado_en, anulado_por, anulado_en, anulado_motivo, anulado_pagado"
       )
       .eq("cliente_id", id)
       .order("periodo", { ascending: false })
-      .order("codigo"),
+      .order("codigo")
+      // De un mismo concepto, lo que está en pie y después lo anulado.
+      .order("anulado_en", { ascending: false, nullsFirst: true }),
     supabase
       .from("pagos")
       .select(
@@ -426,6 +439,10 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
       : Promise.resolve({ data: [] as { numero: string }[] }),
     // 0054: cargos del mes generados con otra cosa de lo que dice hoy la carpeta (se corrigen).
     supabase.rpc("cargos_para_corregir", { p_cliente: id }),
+    // 0069: lo de los meses que ya pasaron lo corrige el Líder, cargo por cargo.
+    perfil.rol === "lider"
+      ? supabase.rpc("cargos_pasados", { p_cliente: id })
+      : Promise.resolve({ data: [] as { cargo_id: string; cantidad: number; porcentaje: number; precio: number }[] }),
     // La deuda pasada es "de antes de octubre de 2026": el primer mes que facturó el sistema.
     primerMesDelSistema(supabase, perfil.org_id),
     // Los meses ya generados, del más nuevo al más viejo. 0057: con el mes en curso generado,
@@ -516,13 +533,42 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
 
   // Qué paga: lo mensual (sin energía, que va en Medidores) y lo que el rol puede sumar. De cada
   // concepto, lo que ya se le generó este mes: un cambio que lo toca pregunta desde cuándo rige.
+  // Los primeros días, cuando el mes nuevo todavía no se generó, se pregunta por el que acaba de
+  // pasar (0069), con los precios que tenía: ahí es cuando aparecen los errores.
   const generados = generadosRes.data ?? [];
   const mesEnCurso = generados.find((p) => p.periodo === periodoActual()) ?? null;
-  const mesGenerado = mesEnCurso ? mesEnCurso.periodo : null;
-  const delMesPorCodigo = new Map(
+  const mesPasado = sumarMeses(periodoActual(), -1);
+  const recienPasado = !mesEnCurso && generados.some((p) => p.periodo === mesPasado);
+  const [preciosPasadosRes, configRes] = recienPasado
+    ? await Promise.all([
+        supabase.rpc("precios_del_mes", { p_cliente: id, p_periodo: mesPasado }),
+        supabase.from("configuracion").select("dia_vencimiento").eq("org_id", perfil.org_id).maybeSingle(),
+      ])
+    : [null, null];
+  const precioDelMes = new Map((preciosPasadosRes?.data ?? []).map((p) => [p.concepto_id, Number(p.precio)]));
+  const mesGenerado: MesGenerado | null = mesEnCurso
+    ? { periodo: mesEnCurso.periodo, venceNuevo: null }
+    : recienPasado
+      ? { periodo: mesPasado, venceNuevo: vencimientoEnMes(periodoActual(), configRes?.data?.dia_vencimiento ?? 30) }
+      : null;
+  const delMesPorCodigo = new Map<string, CargoDelMes>(
     cargos
-      .filter((c) => c.periodo === mesGenerado && c.origen === "generacion" && c.estado !== "anulado")
-      .map((c) => [c.codigo, { descripcion: c.descripcion, monto: c.monto, pagado: c.monto_pagado }])
+      .filter(
+        (c) =>
+          c.periodo === mesGenerado?.periodo &&
+          c.estado !== "anulado" &&
+          (c.origen === "generacion" || (recienPasado && c.origen === "manual"))
+      )
+      .map((c) => [
+        c.codigo,
+        {
+          descripcion: c.descripcion,
+          monto: c.monto,
+          pagado: c.monto_pagado,
+          debe: saldoCargo(c, hoy),
+          fijo: c.semanas_no_vino > 0,
+        },
+      ])
   );
   const itemsConceptos = items
     .filter((i) => i.conceptos && i.conceptos.tipo === "recurrente")
@@ -538,6 +584,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
       segmento: i.conceptos?.segmento ?? null,
       pendiente: itemsConCambio.has(i.id),
       delMes: delMesPorCodigo.get(i.conceptos?.codigo ?? "") ?? null,
+      precioDelMes: precioDelMes.get(i.concepto_id) ?? null,
     }));
   const asignados = new Set(items.map((i) => i.concepto_id));
   const catalogo = conceptosRes.data ?? [];
@@ -567,6 +614,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
       precio: Number(c.precio),
       descuentoPp: Number(c.descuento_pronto_pago),
       segmento: c.segmento,
+      precioDelMes: precioDelMes.get(c.id) ?? null,
     }));
 
   // URLs firmadas (1 h) para ver los documentos.
@@ -639,6 +687,35 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
           }),
         })
       : [];
+
+  // 0069: los cargos de meses que ya pasaron que el Líder puede corregir, anular o volver a cargar.
+  const pasadoPorCargo = new Map((pasadosRes.data ?? []).map((p) => [p.cargo_id, p]));
+  const cargoPasado = (c: (typeof cargos)[number]): CargoPasado | null => {
+    const p = pasadoPorCargo.get(c.id);
+    return p
+      ? {
+          cargoId: c.id,
+          periodo: c.periodo,
+          descripcion: c.descripcion,
+          monto: c.monto,
+          pagado: c.monto_pagado,
+          vencimiento: c.vencimiento,
+          cantidad: Number(p.cantidad),
+          porcentaje: Number(p.porcentaje),
+          precio: Number(p.precio),
+          semanasNoVino: Number(c.semanas_no_vino ?? 0),
+        }
+      : null;
+  };
+  // Si en ese mes pagaba otra cosa: cómo se la carga después de anular lo que está mal.
+  const comoCargarOtra = (periodo: string): string | null =>
+    !cliente.activo
+      ? null
+      : recienPasado && periodo === mesPasado
+        ? `Agregala en «Qué paga» y elegí «Desde ${nombreMes(periodo)}».`
+        : mesEnCurso
+          ? "Agregala en «Qué paga» y después tocá «Cargar un mes anterior», arriba de la cuenta."
+          : null;
 
   const contacto = [
     cliente.apodo ? `Le dicen “${cliente.apodo}”` : null,
@@ -948,7 +1025,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                         ? `De antes de ${textoPrimerMes(primerMes)}`
                         : periodo === GRUPO_RECONOCIMIENTO
                           ? "Con plan de pago: no le hace perder el beneficio"
-                          : `Vence el ${formatFecha(lista[0].vencimiento)}`}
+                          : `Vence el ${formatFecha(vencimientoDelMes(lista))}`}
                     </p>
                   </CardAction>
                 </CardHeader>
@@ -958,12 +1035,20 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                     const anulado = c.estado === "anulado";
                     const cargadoAMano = c.origen === "deuda" || c.origen === "manual";
                     const beneficio = beneficioDelCargo(c, saldo);
+                    const pasado = cargoPasado(c);
+                    const teniaPagado = anulado ? Number(c.anulado_pagado ?? 0) : 0;
                     return (
                       // Celular: código + descripción arriba y el saldo con su sello abajo a la
-                      // derecha (en TODAS las filas, larga o corta). Desde tablet: saldo a la derecha.
+                      // derecha (en TODAS las filas, larga o corta). Desde tablet: saldo a la derecha
+                      // y, en lo de un mes que ya pasó, «Corregir o anular» justo antes.
                       <div
                         key={c.id}
-                        className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:gap-x-4"
+                        className={cn(
+                          "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 py-3 sm:items-center sm:gap-x-4",
+                          pasado
+                            ? "sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+                            : "sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+                        )}
                       >
                         <Codigo codigo={c.codigo} className="mt-0.5 self-start sm:mt-0 sm:self-center" />
                         <div className="min-w-0">
@@ -982,7 +1067,17 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                               </>
                             ) : null}
                             {" · "}
-                            <span className="whitespace-nowrap">pagado {formatARS(c.monto_pagado)}</span>
+                            <span className="whitespace-nowrap">
+                              {teniaPagado > 0.009
+                                ? `tenía pagado ${formatARS(teniaPagado)}`
+                                : `pagado ${formatARS(c.monto_pagado)}`}
+                            </span>
+                            {saldo > 0.009 && c.vencimiento !== vencimientoDelMes(lista) ? (
+                              <>
+                                {" · "}
+                                <span className="whitespace-nowrap">vence el {formatFecha(c.vencimiento)}</span>
+                              </>
+                            ) : null}
                           </p>
                           {cargadoAMano && c.creado_por ? (
                             <p className="text-sm text-muted-foreground">
@@ -996,7 +1091,12 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                             </p>
                           ) : null}
                         </div>
-                        <div className="col-start-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 sm:col-start-3 sm:flex-col sm:items-end sm:gap-1">
+                        <div
+                          className={cn(
+                            "col-start-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 sm:flex-col sm:items-end sm:gap-1",
+                            pasado ? "sm:col-start-4 sm:row-start-1" : "sm:col-start-3"
+                          )}
+                        >
                           <p className="text-right whitespace-nowrap">
                             <span className="text-sm text-muted-foreground">Saldo </span>
                             <Money
@@ -1006,7 +1106,20 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                           </p>
                           <Sello estado={estadoCargo(c, hoy)} />
                         </div>
-                        {puedeDeudaPasada && cargadoAMano && !anulado ? (
+                        {pasado ? (
+                          <div className="col-span-full -my-1 flex justify-end sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:my-0">
+                            {anulado ? (
+                              <VolverACargar clienteId={cliente.id} cargo={pasado} />
+                            ) : (
+                              <CorregirMesPasado
+                                clienteId={cliente.id}
+                                cargo={pasado}
+                                comoCargarOtra={comoCargarOtra(c.periodo)}
+                              />
+                            )}
+                          </div>
+                        ) : null}
+                        {puedeDeudaPasada && cargadoAMano && !anulado && !pasado ? (
                           <div className="col-span-full flex justify-end">
                             <AnularDeuda
                               cargoId={c.id}

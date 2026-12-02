@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { CalendarArrowUp, CalendarCheck } from "lucide-react";
-import { fechaLocal, formatARS, sumarMeses } from "@/lib/format";
+import { formatARS, formatFecha, sumarMeses } from "@/lib/format";
+import { nombreMes } from "@/lib/mes-anterior";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,44 +16,53 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { DescripcionCargo } from "@/components/cobranza/descripcion-cargo";
 
-/** El cargo de un concepto de la carpeta que ya se generó en el mes en curso. */
+/** El cargo de un concepto de la carpeta que ya se generó en ese mes. */
 export type CargoDelMes = {
   descripcion: string;
   monto: number;
   pagado: number;
+  /** Lo que todavía debe de ese cargo. */
+  debe: number;
+  /** Con semanas que no vino descontadas (0058): un cambio de la carpeta no lo toca. */
+  fijo: boolean;
 };
 
-/** Qué cambia en el mes en curso (ya generado) si el cambio de la carpeta rige desde ya. */
-export type ImpactoDelMes = {
-  /** El mes en curso, "2026-10-01". */
+/**
+ * El mes ya generado por el que pregunta un cambio de la carpeta: el mes en curso o, los primeros
+ * días (cuando el mes nuevo todavía no se generó), el que acaba de pasar, que es el último que se
+ * le cobró (0069). Ahí es cuando aparecen los errores.
+ */
+export type MesGenerado = {
+  /** "2026-11-01" */
   periodo: string;
-  /** Lo que ya se le generó este mes de ese concepto (null = no se le generó: no lo tenía). */
+  /** Si ya pasó, cuándo vence lo que se le cargue de ese mes (con el mes en curso); si no, null. */
+  venceNuevo: string | null;
+};
+
+/** Qué cambia en ese mes (ya generado) si el cambio de la carpeta rige desde entonces. */
+export type ImpactoDelMes = MesGenerado & {
+  /** Lo que ya se le generó ese mes de ese concepto (null = no se le generó: no lo tenía). */
   cargo: CargoDelMes | null;
-  /** Lo que le tocaría este mes con la carpeta nueva (0 = nada). */
+  /** Lo que le tocaría ese mes con la carpeta nueva y el precio de ese mes (0 = nada). */
   montoNuevo: number;
 };
 
 /**
- * Pedido del 29/10/2026 («si cambio un concepto, que me impacte en el mes vigente»): si el mes
- * en curso ya está generado y el cambio cambia lo que le toca este mes, se pregunta desde cuándo
- * rige. Sin mes generado, o si este mes queda igual, no hay nada que preguntar (null).
+ * Pedido del 29/10/2026 («si cambio un concepto, que me impacte en el mes vigente»): si el mes ya
+ * está generado y el cambio cambia lo que le toca, se pregunta desde cuándo rige. Sin mes
+ * generado, o si ese mes queda igual, no hay nada que preguntar (null).
  */
 export function impactoDelMes(
-  mesGenerado: string | null,
+  mes: MesGenerado | null,
   cargo: CargoDelMes | null,
   montoNuevo: number
 ): ImpactoDelMes | null {
-  if (!mesGenerado) return null;
+  if (!mes || cargo?.fijo) return null;
   if (Math.abs((cargo?.monto ?? 0) - montoNuevo) < 0.005) return null;
-  return { periodo: mesGenerado, cargo, montoNuevo };
+  return { ...mes, cargo, montoNuevo };
 }
 
-/** "octubre" */
-function nombreMes(periodo: string): string {
-  return fechaLocal(periodo).toLocaleDateString("es-AR", { month: "long" });
-}
-
-/** Lo que pasa con el mes en curso si rige desde ya (lo hace la base al aplicarse el cambio, 0057). */
+/** Lo que pasa con ese mes si rige desde entonces (lo hace la base al aplicarse el cambio, 0057 y 0069). */
 function textoDesdeEsteMes(i: ImpactoDelMes): string {
   const mes = nombreMes(i.periodo);
   const pagado = i.cargo?.pagado ?? 0;
@@ -71,7 +81,18 @@ function textoDesdeEsteMes(i: ImpactoDelMes): string {
       pagado > 0.009 ? ` Lo que ya pagó (${formatARS(pagado)}) le queda a favor.` : ""
     }`;
   }
-  return `Se le carga ${mes}: ${formatARS(i.montoNuevo)}.`;
+  return `Se le carga ${mes}: ${formatARS(i.montoNuevo)}.${
+    i.venceNuevo ? ` Vence el ${formatFecha(i.venceNuevo)}, con ${nombreMes(sumarMeses(i.periodo, 1))}.` : ""
+  }`;
+}
+
+/** Lo que pasa con ese mes si rige desde el siguiente: nada. Si lo debe, lo sigue debiendo. */
+function textoDesdeElQueViene(i: ImpactoDelMes): string {
+  const mes = nombreMes(i.periodo);
+  const Mes = mes.charAt(0).toUpperCase() + mes.slice(1);
+  if (!i.cargo) return `${Mes} no se le cobra.`;
+  if (i.cargo.debe > 0.009) return `${Mes} queda como se generó: sigue debiendo ${formatARS(i.cargo.debe)}.`;
+  return `${Mes} queda como se generó (${formatARS(i.cargo.monto)}).`;
 }
 
 /** Para el aviso de que salió bien: "Octubre: corregido a $ 34.000". */
@@ -84,9 +105,9 @@ export function textoMesCorregido(i: ImpactoDelMes): string {
 }
 
 /**
- * «¿Desde cuándo rige?»: dos opciones del mismo peso (un arreglo de un error rige desde este
- * mes; un cambio de verdad, como dejar la cochera el 29, desde el que viene). Cada una dice qué
- * pasa con el mes en curso. Con `impacto` null, cerrado.
+ * «¿Desde cuándo rige?»: dos opciones del mismo peso (un arreglo de un error rige desde el mes ya
+ * generado; un cambio de verdad, como dejar la cochera el 29, desde el que sigue). Cada una dice
+ * qué pasa con el mes ya generado. Con `impacto` null, cerrado.
  */
 export function DialogoRigeDesde({
   impacto,
@@ -116,9 +137,7 @@ export function DialogoRigeDesde({
     {
       desde: queViene,
       titulo: `Desde ${nombreMes(queViene)}`,
-      detalle: impacto.cargo
-        ? `${Mes} queda como se generó (${formatARS(impacto.cargo.monto)}).`
-        : `${Mes} no se le cobra.`,
+      detalle: textoDesdeElQueViene(impacto),
       icono: CalendarArrowUp,
     },
   ];

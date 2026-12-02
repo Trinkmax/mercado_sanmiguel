@@ -1,4 +1,4 @@
-import { formatPorcentaje, sumarMeses } from "@/lib/format";
+import { fechaLocal, formatPorcentaje, sumarMeses } from "@/lib/format";
 
 /**
  * «Cargar un mes anterior» (pedido de Franco del 20/11/2026: "tengo un nuevo puestero que se
@@ -15,6 +15,11 @@ import { formatPorcentaje, sumarMeses } from "@/lib/format";
  * TS puro (servidor y cliente): la ficha arma con esto lo que ofrece y la acción lo vuelve a
  * calcular antes de guardar.
  */
+
+/** "2026-11-01" → "noviembre" */
+export function nombreMes(periodo: string): string {
+  return fechaLocal(periodo).toLocaleDateString("es-AR", { month: "long" });
+}
 
 /** Hasta cuántos meses para atrás se ofrece cargar. */
 export const MESES_ATRAS = 6;
@@ -126,4 +131,14 @@ export function mesesParaCargar(o: {
       return { periodo, renglones: o.renglones.filter((r) => !yaTiene.has(r.codigo)) };
     })
     .filter((m) => m.renglones.length > 0);
+}
+
+/**
+ * Cuándo vence un mes que todavía no se generó: el día de vencimiento de la cooperativa, o el
+ * último del mes si es más corto (la misma cuenta que generar_periodo y private.vencimiento_en_mes).
+ */
+export function vencimientoEnMes(periodo: string, dia: number): string {
+  const primero = fechaLocal(periodo);
+  const ultimo = new Date(primero.getFullYear(), primero.getMonth() + 1, 0).getDate();
+  return `${periodo.slice(0, 8)}${String(Math.min(Math.max(dia, 1), ultimo)).padStart(2, "0")}`;
 }

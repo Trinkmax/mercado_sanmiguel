@@ -452,6 +452,7 @@ export type Database = {
         Row: {
           anulado_en: string | null
           anulado_motivo: string | null
+          anulado_pagado: number | null
           anulado_por: string | null
           cantidad: number
           cliente_id: string
@@ -481,6 +482,7 @@ export type Database = {
         Insert: {
           anulado_en?: string | null
           anulado_motivo?: string | null
+          anulado_pagado?: number | null
           anulado_por?: string | null
           cantidad?: number
           cliente_id: string
@@ -510,6 +512,7 @@ export type Database = {
         Update: {
           anulado_en?: string | null
           anulado_motivo?: string | null
+          anulado_pagado?: number | null
           anulado_por?: string | null
           cantidad?: number
           cliente_id?: string
@@ -3233,6 +3236,15 @@ export type Database = {
           periodo: string
         }[]
       }
+      cargos_pasados: {
+        Args: { p_cliente: string }
+        Returns: {
+          cantidad: number
+          cargo_id: string
+          porcentaje: number
+          precio: number
+        }[]
+      }
       cerrar_caja: { Args: { p_caja: string }; Returns: Json }
       clientes_cobrados_en_porteria: {
         Args: { p_clientes: string[] }
@@ -3304,6 +3316,17 @@ export type Database = {
       }
       corregir_cargo: {
         Args: { p_cargo: string; p_motivo?: string }
+        Returns: Json
+      }
+      corregir_cargo_pasado: {
+        Args: {
+          p_accion: string
+          p_cantidad?: number
+          p_cargo: string
+          p_motivo?: string
+          p_porcentaje?: number
+          p_simular?: boolean
+        }
         Returns: Json
       }
       datos_recibo: { Args: { p_pago: string }; Returns: Json }
@@ -3460,6 +3483,13 @@ export type Database = {
           p_origen: string
         }
         Returns: Json
+      }
+      precios_del_mes: {
+        Args: { p_cliente: string; p_periodo: string }
+        Returns: {
+          concepto_id: string
+          precio: number
+        }[]
       }
       quintas_del_plano: {
         Args: never
