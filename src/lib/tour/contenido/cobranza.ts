@@ -177,28 +177,32 @@ const pasoDeuda: Paso = {
   },
 };
 
-const pasoBeneficio: Paso = {
-  id: "beneficio",
-  ...CUENTA,
-  ancla: ["cobranza-beneficio", "cobranza-vencida"],
-  titulo: "Pagar a tiempo conviene",
-  texto:
-    "Este cartel dice hasta qué día mantiene el beneficio por pago en término y cuánto se ahorra. Si se pone ámbar, vence en pocos días. Contáselo al cliente: le conviene pagar antes.",
-  consejo:
-    "El sistema ya hace la cuenta: con el 15 %, una expensa de $ 115.000 pagada a tiempo queda en $ 100.000.",
-  variantes: {
-    "cobranza-vencida": {
-      titulo: "Ya perdió el beneficio",
-      texto:
-        "Este cartel rojo avisa que tiene deuda vencida: perdió el beneficio por pago en término y lo vencido se paga completo.",
-    },
-  },
-  sinAncla: {
+function pasoBeneficio(lider: boolean): Paso {
+  // 0070: la pérdida se aplica sola y la saca el Líder, acá mismo o en la carpeta.
+  const quienLaSaca = lider
+    ? "Si no querés cobrarle la pérdida, la sacás ahí mismo con «Sacar la pérdida del beneficio»."
+    : "Si no hay que cobrarle la pérdida, la saca el Líder de Procesos y acá lo dice.";
+  return {
+    id: "beneficio",
+    ...CUENTA,
+    ancla: ["cobranza-beneficio", "cobranza-vencida"],
+    titulo: "Pagar a tiempo conviene",
     texto:
-      "Cuando un cliente debe, arriba aparece un cartel. En verde, hasta qué día mantiene el beneficio por pago en término y cuánto se ahorra; se pone ámbar cuando faltan pocos días. En rojo, que ya lo perdió porque se le venció algo.",
-    pantalla: PantallaBeneficio,
-  },
-};
+      "Este cartel dice hasta qué día mantiene el beneficio por pago en término y cuánto se ahorra. Si se pone ámbar, vence en pocos días. Contáselo al cliente: le conviene pagar antes.",
+    consejo:
+      "El sistema ya hace la cuenta: con el 15 %, una expensa de $ 115.000 pagada a tiempo queda en $ 100.000.",
+    variantes: {
+      "cobranza-vencida": {
+        titulo: "Tiene algo vencido",
+        texto: `Este cartel rojo avisa que tiene deuda vencida. Si lo vencido tenía beneficio por pago en término, lo perdió y se paga completo: el cartel dice cuánto es. ${quienLaSaca}`,
+      },
+    },
+    sinAncla: {
+      texto: `Cuando un cliente debe, arriba aparece un cartel. En verde, hasta qué día mantiene el beneficio por pago en término y cuánto se ahorra; se pone ámbar cuando faltan pocos días. En rojo, que se le venció algo y, si tenía beneficio, que lo perdió. ${quienLaSaca}`,
+      pantalla: PantallaBeneficio,
+    },
+  };
+}
 
 /** Cuando no hay nada que cobrar: al día, o el saldo a favor ya cubre todo (form-cobro.tsx). */
 const SIN_NADA_QUE_COBRAR: NonNullable<Paso["variantes"]> = {
@@ -424,7 +428,7 @@ export const COBRAR: ContenidoCapitulo = {
         pasoBuscar(rol),
         pasoFila(rol),
         pasoDeuda,
-        pasoBeneficio,
+        pasoBeneficio(true),
         pasoMonto(rol),
         pasoMedio(rol),
         pasoRegistrar(rol),
@@ -437,7 +441,7 @@ export const COBRAR: ContenidoCapitulo = {
         pasoBuscar(rol),
         pasoFila(rol),
         pasoDeuda,
-        pasoBeneficio,
+        pasoBeneficio(false),
         pasoMonto(rol),
         pasoMedio(rol),
         pasoRegistrar(rol),

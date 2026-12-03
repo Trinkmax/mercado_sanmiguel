@@ -156,6 +156,20 @@ const pasoMesPasado: Paso = {
   opcional: true,
 };
 
+/** El Líder: sacar la pérdida del beneficio, o volver a aplicarla (0070). */
+const pasoPerdidaBeneficio: Paso = {
+  id: "perdida-beneficio",
+  ruta: FICHA,
+  entrar: FILA,
+  ancla: "clientes-perdida-beneficio",
+  titulo: "¿No querés que pierda el beneficio?",
+  texto:
+    "Si se pasa del vencimiento, la pérdida del beneficio se aplica sola. Con este botón decidís vos: antes de que venza, «Que no pierda el beneficio»; si ya lo perdió, «Sacar la pérdida del beneficio». Ves cómo queda su cuenta y confirmás.",
+  consejo:
+    "Sirve también si ya pagó: lo que pagó de más va a otras cosas que deba o le queda a favor. Si cambiás de idea, tocá «Aplicar la pérdida».",
+  opcional: true,
+};
+
 // «Qué paga»: si la persona tocó la pestaña se señala la primera fila. Si tocó «Siguiente»
 // sin abrirla, la pestaña sigue cerrada (ver arriba): se señala la pestaña (última ancla) para
 // que la toque, con la pantalla de ejemplo.
@@ -392,6 +406,7 @@ function pasosLider(): Paso[] {
     pasoAbrir(false),
     pasoArriba(false),
     pasoMesPasado,
+    pasoPerdidaBeneficio,
     pasoSolapas(false),
     pasoQuePaga(true),
     pasoPorcentaje,

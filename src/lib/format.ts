@@ -258,6 +258,8 @@ export function centavosConBeneficio(montoCents: number, porcentaje: number): nu
  * mismo que `round(numeric, 2)` en Postgres — nunca recalcular con floats.
  * `dia`: el día del cobro cuando se carga en la caja de un día anterior (el beneficio se
  * mide con ese día, igual que private.imputar_pago).
+ * `mantiene_beneficio`: el Líder decidió que no lo pierda aunque pague después (0070). Es
+ * obligatorio a propósito: si una pantalla no lo pide a la base, no compila.
  */
 export function saldoCargo(
   cargo: {
@@ -266,13 +268,14 @@ export function saldoCargo(
     monto_pagado: number;
     descuento_pronto_pago: number;
     vencimiento: string;
+    mantiene_beneficio: boolean;
   },
   dia: string = hoyISO()
 ): number {
   if (cargo.estado === "pagado" || cargo.estado === "anulado") return 0;
-  const enTermino = dia <= cargo.vencimiento;
+  const conBeneficio = dia <= cargo.vencimiento || cargo.mantiene_beneficio;
   const montoCents = Math.round(cargo.monto * 100);
-  const objetivoCents = enTermino
+  const objetivoCents = conBeneficio
     ? centavosConBeneficio(montoCents, Number(cargo.descuento_pronto_pago))
     : montoCents;
   const pagadoCents = Math.round(cargo.monto_pagado * 100);

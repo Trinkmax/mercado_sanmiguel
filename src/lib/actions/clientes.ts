@@ -1112,6 +1112,77 @@ export async function corregirCargoPasado(input: unknown): Promise<ActionResult<
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* La pérdida del beneficio                                            */
+/* ------------------------------------------------------------------ */
+
+/** Cómo queda la cuenta al sacar la pérdida del beneficio, o al volver a aplicarla (0070). */
+export type PerdidaDecidida = {
+  /** Ya estaba así (doble toque, o un reintento después de un corte): no se hizo nada. */
+  repetido: boolean;
+  /** Lo que sale ese cargo, antes y después. */
+  pagaAntes: number;
+  pagaDespues: number;
+  /** De lo que ya había pagado, lo que sobra. */
+  liberado: number;
+  /** Lo que se usó en el acto (de eso, o de su saldo a favor) para pagar lo que debía. */
+  aplicado: number;
+  debeAntes: number;
+  debeDespues: number;
+  favorAntes: number;
+  favorDespues: number;
+};
+
+/**
+ * Pedido de Franco (audio del 03/12/2026: "un botón donde yo pueda aplicar la pérdida o no del
+ * beneficio; si se me pasa el día, se aplica automáticamente, pero si quiero lo pueda sacar"): el
+ * Líder saca la pérdida de un cargo (`aplicar: false`) o la vuelve a aplicar (`aplicar: true`),
+ * también si ya está pago (RPC aplicar_perdida_beneficio, 0070). Con `simular` la base hace la
+ * cuenta y la deshace: es la vista previa del diálogo, no guarda nada.
+ */
+export async function decidirPerdidaBeneficio(input: unknown): Promise<ActionResult<PerdidaDecidida>> {
+  await requireRol("lider");
+  const parsed = z
+    .object({
+      cargoId: z.uuid("No encontramos ese cargo. Recargá la página."),
+      clienteId: z.uuid("No encontramos el cliente. Recargá la página."),
+      aplicar: z.boolean("Elegí si pierde el beneficio o no."),
+      simular: z.boolean().optional(),
+    })
+    .safeParse(input);
+  if (!parsed.success) return fallo(parsed.error.issues[0].message);
+  const { cargoId, clienteId, aplicar } = parsed.data;
+  const simular = parsed.data.simular === true;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("aplicar_perdida_beneficio", {
+    p_cargo: cargoId,
+    p_aplicar: aplicar,
+    p_simular: simular,
+  });
+  if (error) return fallo(error.message);
+
+  if (!simular) {
+    revalidarCliente(clienteId);
+    revalidarMesCorregido();
+    revalidatePath("/mapa");
+  }
+
+  const r = (data ?? {}) as Record<string, unknown>;
+  const numero = (clave: string) => Number(r[clave] ?? 0);
+  return ok({
+    repetido: r.repetido === true,
+    pagaAntes: numero("paga_antes"),
+    pagaDespues: numero("paga_despues"),
+    liberado: numero("liberado"),
+    aplicado: numero("aplicado"),
+    debeAntes: numero("debe_antes"),
+    debeDespues: numero("debe_despues"),
+    favorAntes: numero("favor_antes"),
+    favorDespues: numero("favor_despues"),
+  });
+}
+
 /** Lo que quedó después de descontar semanas que no vino (descontar_semanas, 0058). */
 export type SemanasDescontadas = {
   descuento: number;

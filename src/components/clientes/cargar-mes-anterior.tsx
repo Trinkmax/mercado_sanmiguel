@@ -78,7 +78,14 @@ export function CargarMesAnterior({
       (acc, r) =>
         acc +
         saldoCargo(
-          { estado: "pendiente", monto: r.monto, monto_pagado: 0, descuento_pronto_pago: r.beneficio, vencimiento },
+          {
+            estado: "pendiente",
+            monto: r.monto,
+            monto_pagado: 0,
+            descuento_pronto_pago: r.beneficio,
+            mantiene_beneficio: false,
+            vencimiento,
+          },
           hoy
         ),
       0
@@ -214,6 +221,7 @@ export function CargarMesAnterior({
                                 monto: r.monto,
                                 monto_pagado: 0,
                                 descuento_pronto_pago: r.beneficio,
+                                mantiene_beneficio: false,
                                 vencimiento,
                               },
                               hoy

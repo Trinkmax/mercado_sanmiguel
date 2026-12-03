@@ -19,6 +19,7 @@ import {
 import { categoriasDeRol, type CategoriaCliente } from "@/lib/segmentos";
 import { primerMesDelSistema, textoPrimerMes } from "@/lib/deuda-pasada";
 import { MESES_ATRAS, mesesParaCargar, nombreMes, renglonDeCarpeta, vencimientoEnMes } from "@/lib/mes-anterior";
+import { decisionBeneficio } from "@/lib/beneficio";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,6 +44,7 @@ import { CargarMesAnterior } from "@/components/clientes/cargar-mes-anterior";
 import { NoVino } from "@/components/cobranza/no-vino";
 import { CorregirCargo, type CargoParaCorregir } from "@/components/clientes/corregir-cargo";
 import { CorregirMesPasado, VolverACargar, type CargoPasado } from "@/components/clientes/corregir-mes-pasado";
+import { PerdidaBeneficio } from "@/components/clientes/perdida-beneficio";
 import { ConceptosCliente } from "@/components/clientes/conceptos-cliente";
 import type { CargoDelMes, MesGenerado } from "@/components/clientes/rige-desde";
 import { DocumentosCliente } from "@/components/clientes/documentos-cliente";
@@ -98,7 +100,8 @@ function estadoCargo(cargo: { estado: string; vencimiento: string; reconocimient
  * (importe − beneficio − pagado = saldo):
  *  - pagado con beneficio: lo que no hizo falta pagar (monto − pagado);
  *  - pendiente o parcial en término: lo que se ahorra si termina de pagar antes del vencimiento.
- * Vencido: ya no hay beneficio (debe el importe completo, lo dice el aviso de arriba).
+ * Vencido: ya no hay beneficio (debe el importe completo, lo dice el aviso de arriba), salvo que el
+ * Líder haya decidido que no lo pierda (0070).
  */
 function beneficioDelCargo(
   c: { estado: string; monto: number; monto_pagado: number; descuento_pronto_pago: number },
@@ -365,7 +368,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
     supabase
       .from("cargos")
       .select(
-        "id, codigo, descripcion, periodo, vencimiento, estado, monto, monto_pagado, descuento_pronto_pago, origen, reconocimiento, semanas_no_vino, creado_por, creado_en, anulado_por, anulado_en, anulado_motivo, anulado_pagado"
+        "id, codigo, descripcion, periodo, vencimiento, estado, monto, monto_pagado, descuento_pronto_pago, mantiene_beneficio, beneficio_por, beneficio_en, origen, reconocimiento, semanas_no_vino, creado_por, creado_en, anulado_por, anulado_en, anulado_motivo, anulado_pagado"
       )
       .eq("cliente_id", id)
       .order("periodo", { ascending: false })
@@ -953,7 +956,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
           ) : null}
         </div>
 
-        <BannerDeuda cargos={cargos} hoy={hoy} />
+        <BannerDeuda clienteId={cliente.id} cargos={cargos} hoy={hoy} puedeSacarla={perfil.rol === "lider"} />
 
         <CambiosPendientesCliente
           pendientes={cambiosPendientes}
@@ -1037,15 +1040,36 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                     const beneficio = beneficioDelCargo(c, saldo);
                     const pasado = cargoPasado(c);
                     const teniaPagado = anulado ? Number(c.anulado_pagado ?? 0) : 0;
+                    // 0070: si perdió el beneficio, o si el Líder decidió que no lo pierda. Antes del
+                    // vencimiento no hay nada que contar: solo el botón del Líder.
+                    const beneficioPorDecidir = decisionBeneficio(c, hoy);
+                    const botonBeneficio =
+                      beneficioPorDecidir && perfil.rol === "lider" ? (
+                        <PerdidaBeneficio clienteId={cliente.id} decision={beneficioPorDecidir} />
+                      ) : null;
+                    // Lo que se hace con el cargo, al lado del saldo.
+                    const alLado = pasado ? (
+                      anulado ? (
+                        <VolverACargar clienteId={cliente.id} cargo={pasado} />
+                      ) : (
+                        <CorregirMesPasado
+                          clienteId={cliente.id}
+                          cargo={pasado}
+                          comoCargarOtra={comoCargarOtra(c.periodo)}
+                        />
+                      )
+                    ) : beneficioPorDecidir?.situacion === "a_tiempo" ? (
+                      botonBeneficio
+                    ) : null;
                     return (
                       // Celular: código + descripción arriba y el saldo con su sello abajo a la
                       // derecha (en TODAS las filas, larga o corta). Desde tablet: saldo a la derecha
-                      // y, en lo de un mes que ya pasó, «Corregir o anular» justo antes.
+                      // y, si hay algo para hacer con el cargo («Corregir o anular»), justo antes.
                       <div
                         key={c.id}
                         className={cn(
                           "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 py-3 sm:items-center sm:gap-x-4",
-                          pasado
+                          alLado
                             ? "sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
                             : "sm:grid-cols-[auto_minmax(0,1fr)_auto]"
                         )}
@@ -1062,7 +1086,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                               <>
                                 {" · "}
                                 <span className="whitespace-nowrap">
-                                  beneficio en término −{formatARS(beneficio)}
+                                  {c.mantiene_beneficio ? "beneficio" : "beneficio en término"} −{formatARS(beneficio)}
                                 </span>
                               </>
                             ) : null}
@@ -1094,7 +1118,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                         <div
                           className={cn(
                             "col-start-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 sm:flex-col sm:items-end sm:gap-1",
-                            pasado ? "sm:col-start-4 sm:row-start-1" : "sm:col-start-3"
+                            alLado ? "sm:col-start-4 sm:row-start-1" : "sm:col-start-3"
                           )}
                         >
                           <p className="text-right whitespace-nowrap">
@@ -1106,17 +1130,25 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                           </p>
                           <Sello estado={estadoCargo(c, hoy)} />
                         </div>
-                        {pasado ? (
+                        {alLado ? (
                           <div className="col-span-full -my-1 flex justify-end sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:my-0">
-                            {anulado ? (
-                              <VolverACargar clienteId={cliente.id} cargo={pasado} />
-                            ) : (
-                              <CorregirMesPasado
-                                clienteId={cliente.id}
-                                cargo={pasado}
-                                comoCargarOtra={comoCargarOtra(c.periodo)}
-                              />
-                            )}
+                            {alLado}
+                          </div>
+                        ) : null}
+                        {beneficioPorDecidir && (beneficioPorDecidir.situacion !== "a_tiempo" || (pasado && botonBeneficio)) ? (
+                          <div className="col-start-2 -col-end-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                            {beneficioPorDecidir.situacion === "perdido" ? (
+                              <p className="text-sm font-medium text-pendiente">
+                                Perdió el beneficio: {beneficioPorDecidir.pago ? "pagó" : "son"}{" "}
+                                <Money monto={beneficioPorDecidir.perdida} /> más
+                              </p>
+                            ) : beneficioPorDecidir.situacion === "mantiene" ? (
+                              <p className="text-sm text-muted-foreground">
+                                No pierde el beneficio: lo decidió {nombreUsuario(c.beneficio_por)} ·{" "}
+                                <span className="whitespace-nowrap">{formatFechaHora(c.beneficio_en)}</span>
+                              </p>
+                            ) : null}
+                            {botonBeneficio ? <div className="ml-auto">{botonBeneficio}</div> : null}
                           </div>
                         ) : null}
                         {puedeDeudaPasada && cargadoAMano && !anulado && !pasado ? (

@@ -30,6 +30,8 @@ export type CargoCrudo = {
   monto: number;
   monto_pagado: number;
   descuento_pronto_pago: number;
+  /** La cooperativa decidió que no pierda el beneficio aunque pague tarde (0070). */
+  mantiene_beneficio: boolean;
   estado: "pendiente" | "parcial" | "pagado" | "anulado";
   /** Reconocimiento de deuda (0055): tiene plan de pago, no se vence. */
   reconocimiento: boolean;
@@ -170,6 +172,8 @@ export type Concepto = {
   /** Lo que falta hoy (con el beneficio si está en término). */
   saldo: number;
   beneficio: number;
+  /** No lo pierde aunque se pase la fecha. */
+  mantieneBeneficio: boolean;
   reconocimiento: boolean;
   /** Clave de <Sello>. */
   sello: "pagado" | "parcial" | "pendiente" | "vencido";
@@ -179,10 +183,10 @@ export type Concepto = {
   lugaresTexto: string | null;
 };
 
-/** Cuánto se ahorra hoy por pagar en término (0 si no aplica o ya venció). */
+/** Cuánto se ahorra hoy por pagar en término (0 si no aplica, o si ya venció y lo perdió). */
 function beneficioCargo(c: CargoCrudo): number {
   if (c.estado === "pagado" || c.estado === "anulado") return 0;
-  if (c.descuento_pronto_pago <= 0 || hoyISO() > c.vencimiento) return 0;
+  if (c.descuento_pronto_pago <= 0 || (hoyISO() > c.vencimiento && !c.mantiene_beneficio)) return 0;
   const b = c.monto - c.monto_pagado - saldoCargo(c);
   return b > 0 ? redondear2(b) : 0;
 }
@@ -293,6 +297,7 @@ export function armarCuenta(d: {
       pagado: c.monto_pagado,
       saldo: saldoCargo(c),
       beneficio: beneficioCargo(c),
+      mantieneBeneficio: c.mantiene_beneficio,
       reconocimiento: c.reconocimiento,
       sello,
       tono: tonoDe(sello),
@@ -339,10 +344,11 @@ export function armarCuenta(d: {
     vencido,
     vencidoDesde: d.vencidoDesde,
     vencidoVariasFechas: new Set(vencidos.map((c) => c.vencimiento)).size > 1,
-    perdioBeneficio: vencidos.some((c) => c.descuento_pronto_pago > 0),
+    perdioBeneficio: vencidos.some((c) => c.descuento_pronto_pago > 0 && !c.mantiene_beneficio),
     enTermino: Math.max(redondear2(principal - vencido), 0),
     proximoVencimiento: d.proximoVencimiento,
-    beneficio: redondear2(conceptos.reduce((a, c) => a + c.beneficio, 0)),
+    // El de lo que todavía no venció: es el que acompaña a «vence el…».
+    beneficio: redondear2(conceptos.reduce((a, c) => a + (c.sello === "vencido" ? 0 : c.beneficio), 0)),
     favorAplicado,
     favorSobrante: Math.max(redondear2(d.saldoFavor - favorAplicado), 0),
     avance: d.avance,

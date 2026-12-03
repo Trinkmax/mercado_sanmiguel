@@ -1,10 +1,12 @@
+import type { ReactNode } from "react";
 import { AlertTriangle, BadgePercent } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { diasHasta, formatARS, formatFecha } from "@/lib/format";
 
 /**
  * Banner de deuda activa: lo primero que ve quien cobra.
- *  - Vencidos: rojo — perdió el beneficio por mora, debe el importe completo.
+ *  - Vencidos: rojo — si perdió el beneficio por mora, cuánto es; o que lo mantiene, si lo decidió
+ *    el Líder (0070).
  *  - En término con beneficio: verde (ámbar si vence en ≤ 3 días) — pagando
  *    hasta el vencimiento mantiene el beneficio por pago en término.
  * Los importes ya vienen calculados por la página (misma regla que la RPC).
@@ -14,7 +16,9 @@ export function AvisoDeuda({
   recargoPerdido,
   ahorroEnTermino,
   vencimientoBeneficio,
+  mantiene = false,
   className,
+  children,
 }: {
   hayVencidos: boolean;
   /** Beneficio que se perdió por pagar fuera de término (0 si no había). */
@@ -22,7 +26,11 @@ export function AvisoDeuda({
   /** Beneficio que se mantiene pagando en término (0 si no aplica). */
   ahorroEnTermino: number;
   vencimientoBeneficio: string | null;
+  /** Algo de lo vencido mantiene el beneficio porque lo decidió el Líder. */
+  mantiene?: boolean;
   className?: string;
+  /** Debajo de lo vencido: los botones del Líder para sacar la pérdida del beneficio. */
+  children?: ReactNode;
 }) {
   if (!hayVencidos && !(ahorroEnTermino > 0 && vencimientoBeneficio)) return null;
 
@@ -51,18 +59,25 @@ export function AvisoDeuda({
             className="mt-0.5 size-6 shrink-0 text-pendiente"
             strokeWidth={2}
           />
-          <p className="text-base">
-            <strong className="text-pendiente">Tiene deuda vencida:</strong>{" "}
-            perdió el beneficio por mora y debe el importe completo
-            {recargoPerdido > 0 ? (
-              <>
-                {" "}
-                (<span className="tabular font-semibold">{formatARS(recargoPerdido)}</span>{" "}
-                de recargo efectivo)
-              </>
-            ) : null}
-            .
-          </p>
+          <div className="min-w-0 space-y-2">
+            <p className="text-base">
+              {recargoPerdido > 0 ? (
+                <>
+                  <strong className="text-pendiente">Tiene deuda vencida:</strong> perdió el beneficio por mora y
+                  debe el importe completo (
+                  <span className="tabular font-semibold">{formatARS(recargoPerdido)}</span> de recargo efectivo).
+                </>
+              ) : mantiene ? (
+                <>
+                  <strong className="text-pendiente">Tiene deuda vencida,</strong> pero no pierde el beneficio: lo
+                  decidió el Líder.
+                </>
+              ) : (
+                <strong className="text-pendiente">Tiene deuda vencida.</strong>
+              )}
+            </p>
+            {children ? <div className="flex flex-wrap gap-2">{children}</div> : null}
+          </div>
         </div>
       ) : null}
 

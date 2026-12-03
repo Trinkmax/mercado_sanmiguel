@@ -454,6 +454,8 @@ export type Database = {
           anulado_motivo: string | null
           anulado_pagado: number | null
           anulado_por: string | null
+          beneficio_en: string | null
+          beneficio_por: string | null
           cantidad: number
           cliente_id: string
           codigo: string
@@ -468,6 +470,7 @@ export type Database = {
           hasta: string | null
           id: string
           lote_id: string | null
+          mantiene_beneficio: boolean
           monto: number
           monto_pagado: number
           org_id: string
@@ -484,6 +487,8 @@ export type Database = {
           anulado_motivo?: string | null
           anulado_pagado?: number | null
           anulado_por?: string | null
+          beneficio_en?: string | null
+          beneficio_por?: string | null
           cantidad?: number
           cliente_id: string
           codigo: string
@@ -498,6 +503,7 @@ export type Database = {
           hasta?: string | null
           id?: string
           lote_id?: string | null
+          mantiene_beneficio?: boolean
           monto: number
           monto_pagado?: number
           org_id: string
@@ -514,6 +520,8 @@ export type Database = {
           anulado_motivo?: string | null
           anulado_pagado?: number | null
           anulado_por?: string | null
+          beneficio_en?: string | null
+          beneficio_por?: string | null
           cantidad?: number
           cliente_id?: string
           codigo?: string
@@ -528,6 +536,7 @@ export type Database = {
           hasta?: string | null
           id?: string
           lote_id?: string | null
+          mantiene_beneficio?: boolean
           monto?: number
           monto_pagado?: number
           org_id?: string
@@ -3184,6 +3193,10 @@ export type Database = {
       anular_pago: {
         Args: { p_motivo: string; p_pago: string }
         Returns: undefined
+      }
+      aplicar_perdida_beneficio: {
+        Args: { p_aplicar: boolean; p_cargo: string; p_simular?: boolean }
+        Returns: Json
       }
       aplicar_saldo_favor_cliente: {
         Args: { p_cliente: string }

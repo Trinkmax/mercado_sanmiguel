@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Car, UserX } from "lucide-react";
 import { requireRol } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { centavosConBeneficio, formatARS, formatFecha, labelPeriodo, saldoCargo } from "@/lib/format";
+import { formatARS, formatFecha, labelPeriodo, saldoCargo } from "@/lib/format";
+import { decisionBeneficio, perdidaBeneficio, perdidosDeLoVencido } from "@/lib/beneficio";
+import { nombreMes } from "@/lib/mes-anterior";
 import { diaAnteriorValido, hoyCaja } from "@/lib/dia-caja";
 import {
   LABEL_CATEGORIA,
@@ -23,6 +25,7 @@ import { CobroAmbulante } from "@/components/cobranza/cobro-ambulante";
 import { ElegirCobroAmbulante } from "@/components/cobranza/elegir-cobro-ambulante";
 import { DescripcionCargo } from "@/components/cobranza/descripcion-cargo";
 import { NoVino, type QuintaDelMes } from "@/components/cobranza/no-vino";
+import { PerdidaBeneficio } from "@/components/clientes/perdida-beneficio";
 import {
   AvisoCajaCerrada,
   AvisoDiaAnterior,
@@ -37,16 +40,6 @@ export const metadata = { title: "Cobrar" };
 
 function redondear2(n: number): number {
   return Math.round(n * 100) / 100;
-}
-
-/**
- * Beneficio por pago en término de un cargo (monto − objetivo con beneficio),
- * en centavos enteros con el mismo redondeo que saldoCargo y la RPC.
- */
-function beneficioCargo(monto: number, descuentoPct: number): number {
-  const montoCents = Math.round(monto * 100);
-  const objetivoCents = centavosConBeneficio(montoCents, descuentoPct);
-  return Math.max((montoCents - objetivoCents) / 100, 0);
 }
 
 /** "Puesto 34½", "Local 3", "Contéiner 7", "Galpón 9": el puesto del cheque (mismo texto
@@ -162,7 +155,7 @@ export default async function CobrarClientePage({
       supabase
         .from("cargos")
         .select(
-          "id, codigo, descripcion, periodo, vencimiento, estado, monto, monto_pagado, descuento_pronto_pago, origen, reconocimiento, desde, hasta, semanas_no_vino, conceptos(orden_imputacion)"
+          "id, codigo, descripcion, periodo, vencimiento, estado, monto, monto_pagado, descuento_pronto_pago, mantiene_beneficio, origen, reconocimiento, desde, hasta, semanas_no_vino, conceptos(orden_imputacion)"
         )
         .eq("cliente_id", clienteId)
         .neq("estado", "anulado")
@@ -239,8 +232,10 @@ export default async function CobrarClientePage({
     hasta: c.hasta,
     orden: Number(c.conceptos?.orden_imputacion ?? 0),
     saldo: saldoCargo(c, hoy),
-    monto: Number(c.monto),
-    descuento: Number(c.descuento_pronto_pago ?? 0),
+    // Lo que se ahorra pagándolo en término (0 si no tiene beneficio).
+    beneficio: perdidaBeneficio({ monto: Number(c.monto), descuento_pronto_pago: Number(c.descuento_pronto_pago ?? 0) }),
+    // 0070: el Líder decidió que no lo pierda aunque lo pague tarde.
+    mantiene: c.mantiene_beneficio,
     vencido: c.vencimiento < hoy && !c.reconocimiento,
     enTermino: hoy <= c.vencimiento,
     // La quinta del mes del que paga por semana: las semanas que no vino se descuentan (0058).
@@ -272,17 +267,25 @@ export default async function CobrarClientePage({
   const deudaReconocimiento = redondear2(items.filter((c) => c.reconocimiento).reduce((acc, c) => acc + c.saldo, 0));
   const reconocimientoNeto = Math.min(deudaReconocimiento, deudaNeta);
 
-  const enTerminoConBeneficio = items.filter((c) => c.enTermino && c.descuento > 0);
-  const ahorroEnTermino = redondear2(
-    enTerminoConBeneficio.reduce((acc, c) => acc + beneficioCargo(c.monto, c.descuento), 0)
-  );
+  const enTerminoConBeneficio = items.filter((c) => c.enTermino && c.beneficio > 0 && !c.mantiene);
+  const ahorroEnTermino = redondear2(enTerminoConBeneficio.reduce((acc, c) => acc + c.beneficio, 0));
   const vencimientoBeneficio = enTerminoConBeneficio.length
     ? enTerminoConBeneficio.map((c) => c.vencimiento).sort()[0]
     : null;
   const vencidos = items.filter((c) => c.vencido);
-  const recargoPerdido = redondear2(
-    vencidos.reduce((acc, c) => acc + beneficioCargo(c.monto, c.descuento), 0)
+  // Lo que perdió el beneficio y tiene que ver con lo vencido: también lo que ya pagó completo en un
+  // mes que quedó debiendo. Acá mismo el Líder la puede sacar (0070).
+  const perdidos = perdidosDeLoVencido(
+    (cargosRes.data ?? []).map((c) => ({
+      ...c,
+      monto: Number(c.monto),
+      monto_pagado: Number(c.monto_pagado),
+      descuento_pronto_pago: Number(c.descuento_pronto_pago ?? 0),
+    })),
+    hoy
   );
+  const recargoPerdido = redondear2(perdidos.reduce((acc, c) => acc + perdidaBeneficio(c), 0));
+  const porSacar = perfil.rol === "lider" ? perdidos.flatMap((c) => decisionBeneficio(c, hoy) ?? []) : [];
 
   const medios: MedioPago[] = recibeCheques
     ? ["efectivo", "transferencia", "cheque"]
@@ -385,6 +388,7 @@ export default async function CobrarClientePage({
                       ? "De antes del sistema"
                       : labelPeriodo(c.periodo)}
                   {c.vencido ? <Sello estado="vencido" /> : null}
+                  {c.mantiene && c.beneficio > 0 ? <span>No pierde el beneficio</span> : null}
                 </p>
                 {c.quinta ? (
                   <div className="pt-2">
@@ -544,7 +548,19 @@ export default async function CobrarClientePage({
               recargoPerdido={recargoPerdido}
               ahorroEnTermino={ahorroEnTermino}
               vencimientoBeneficio={vencimientoBeneficio}
-            />
+              mantiene={vencidos.some((c) => c.mantiene && c.beneficio > 0)}
+            >
+              {porSacar.length > 0
+                ? porSacar.map((d) => (
+                    <PerdidaBeneficio
+                      key={d.cargoId}
+                      clienteId={cliente.id}
+                      decision={d}
+                      texto={porSacar.length > 1 ? `Sacar la pérdida de ${nombreMes(d.periodo)}` : undefined}
+                    />
+                  ))
+                : null}
+            </AvisoDeuda>
           ) : null}
           {deudaDelDia}
           {formCobro}
@@ -575,6 +591,7 @@ type CargoCochera = {
   monto: number;
   monto_pagado: number;
   descuento_pronto_pago: number;
+  mantiene_beneficio: boolean;
 };
 
 /**
@@ -611,6 +628,7 @@ async function CobroCochera({
     monto: Number(c.monto),
     monto_pagado: Number(c.monto_pagado),
     descuento_pronto_pago: Number(c.descuento_pronto_pago),
+    mantiene_beneficio: c.mantiene_beneficio === true,
   }));
   const items = cargos
     .map((c) => ({ ...c, saldo: saldoCargo(c, hoy), vencido: c.vencimiento < hoy }))

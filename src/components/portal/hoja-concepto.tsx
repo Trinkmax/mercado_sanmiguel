@@ -203,8 +203,16 @@ function DetalleConcepto({ c }: { c: Concepto }) {
           <p className="flex items-start gap-1.5">
             <Tag aria-hidden className="mt-1 size-4 shrink-0" strokeWidth={2.4} />
             <span>
-              Ya incluye tu beneficio de <Money monto={c.beneficio} className="font-bold" /> por pagar a tiempo. Si
-              se pasa la fecha, lo perdés.
+              {c.mantieneBeneficio ? (
+                <>
+                  Ya incluye tu beneficio de <Money monto={c.beneficio} className="font-bold" />.
+                </>
+              ) : (
+                <>
+                  Ya incluye tu beneficio de <Money monto={c.beneficio} className="font-bold" /> por pagar a tiempo.
+                  Si se pasa la fecha, lo perdés.
+                </>
+              )}
             </span>
           </p>
         ) : null}

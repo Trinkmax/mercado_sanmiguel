@@ -93,7 +93,7 @@ export async function armarLibresDeuda(
     supabase.from("clientes").select("id, codigo, nombre, cuit, categoria").eq("org_id", orgId).in("id", ids),
     supabase
       .from("cargos")
-      .select("cliente_id, estado, monto, monto_pagado, descuento_pronto_pago, vencimiento")
+      .select("cliente_id, estado, monto, monto_pagado, descuento_pronto_pago, mantiene_beneficio, vencimiento")
       .eq("org_id", orgId)
       .in("cliente_id", ids)
       .in("estado", ["pendiente", "parcial"]),

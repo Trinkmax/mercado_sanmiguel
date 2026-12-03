@@ -269,7 +269,7 @@ export const getCargosSocio = cache(async (userId: string): Promise<CargoCrudo[]
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("cargos")
-    .select("id, codigo, descripcion, periodo, vencimiento, monto, monto_pagado, descuento_pronto_pago, estado, reconocimiento")
+    .select("id, codigo, descripcion, periodo, vencimiento, monto, monto_pagado, descuento_pronto_pago, mantiene_beneficio, estado, reconocimiento")
     .eq("cliente_id", cliente.id)
     .neq("estado", "anulado")
     .order("periodo", { ascending: false })

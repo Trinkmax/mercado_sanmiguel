@@ -60,7 +60,7 @@ function capitalizar(t: string): string {
 }
 
 /** Qué pasa con lo que ya había pagado y no queda en el cargo corregido. */
-function textoLiberado(c: MesPasadoCorregido): string | null {
+export function textoLiberado(c: { liberado: number; aplicado: number }): string | null {
   if (c.liberado < 0.01) return null;
   const aOtras = Math.min(c.aplicado, c.liberado);
   if (aOtras < 0.01) return `De lo que ya pagó, ${formatARS(c.liberado)} le quedan a favor.`;
@@ -71,9 +71,9 @@ function textoLiberado(c: MesPasadoCorregido): string | null {
 
 /** El pie pegado abajo: en una pantalla baja, confirmar queda a la vista mientras se lee lo de arriba.
  * `-bottom-6` y `-mb-6` tapan el relleno del diálogo (p-6). */
-const PIE = "sticky -bottom-6 -mx-6 -mb-6 flex-row items-stretch justify-end gap-2 border-t bg-popover px-6 pt-3 pb-5";
-const PIE_NO = "h-12 shrink-0 px-4 text-base";
-const PIE_SI = "h-auto min-h-12 flex-1 px-4 py-2 text-base font-semibold whitespace-normal sm:flex-none sm:px-5";
+export const PIE = "sticky -bottom-6 -mx-6 -mb-6 flex-row items-stretch justify-end gap-2 border-t bg-popover px-6 pt-3 pb-5";
+export const PIE_NO = "h-12 shrink-0 px-4 text-base";
+export const PIE_SI = "h-auto min-h-12 flex-1 px-4 py-2 text-base font-semibold whitespace-normal sm:flex-none sm:px-5";
 
 /** Pide la cuenta a la base (sin guardar) y se queda con la última que se pidió. */
 function useVistaPrevia(cargoId: string, clienteId: string) {
