@@ -14,6 +14,7 @@ import {
   PantallaColoresMapa,
   PantallaColoresQuintas,
   PantallaCorrecciones,
+  PantallaDeudaVencida,
   PantallaEscritorioLider,
   PantallaEstimadoTesoreria,
   PantallaParaRevisar,
@@ -55,6 +56,31 @@ function pasoCobranzaMes(rol: Rol): Paso {
     sinAncla: {
       texto: "Acá vas a ver la cobranza del mes: cada concepto con su barra, verde lo cobrado y rojo lo que falta. Así se ve:",
       pantalla: PantallaCobranzaMes,
+    },
+  };
+}
+
+/** La deuda vencida de los meses anteriores, aparte del mes (Líder y Tesorería, 10/12/2026). */
+function pasoDeudaVencida(rol: Rol): Paso {
+  const lider = rol === "lider";
+  return {
+    id: "deuda-vencida",
+    ancla: ["inicio-deuda-vencida", "inicio-deuda-vencida-vacia"],
+    titulo: "La deuda de los meses anteriores",
+    texto: lider
+      ? "Aparte de lo del mes, lo que quedó sin pagar de los meses que ya vencieron: el total y un renglón por mes. Tocá un mes para verlo concepto por concepto en «Reportes»; «Ver quiénes deben» te lleva a la lista de clientes."
+      : "Aparte de lo del mes, lo que quedó sin pagar de los meses que ya vencieron: el total y un renglón por mes, con cuántos clientes lo deben.",
+    consejo:
+      "Lo que paga un cliente va primero a su deuda más vieja: esa plata suma en el mes de la deuda, no en lo cobrado del mes en curso.",
+    variantes: {
+      "inicio-deuda-vencida-vacia": {
+        texto: "Hoy nadie debe nada vencido de los meses anteriores. Cuando quede algo sin pagar, acá se ve así:",
+        pantalla: PantallaDeudaVencida,
+      },
+    },
+    sinAncla: {
+      texto: "Acá ves lo que quedó sin pagar de los meses anteriores, mes por mes. Así se ve:",
+      pantalla: PantallaDeudaVencida,
     },
   };
 }
@@ -166,6 +192,7 @@ function pasosInicioLider(): Paso[] {
       },
     },
     pasoCobranzaMes("lider"),
+    pasoDeudaVencida("lider"),
     {
       id: "cobrar",
       ancla: "inicio-cobrar",
@@ -296,6 +323,7 @@ function pasosInicioTesoreria(): Paso[] {
         pantalla: PantallaEstimadoTesoreria,
       },
     },
+    pasoDeudaVencida("tesoreria"),
     {
       id: "ultimos-dias",
       ancla: "inicio-ultimos-14",

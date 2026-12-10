@@ -6,14 +6,23 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Money } from "@/components/shared/money";
 import { ChartCobranzaDiaria } from "@/components/charts/chart-cobranza-diaria";
 import { porcentajeCobrado, sumarEstimado } from "@/lib/estimado";
-import { cajasParaValidar, contar, resumenDelMes, serieUltimos14, type Supabase } from "./datos";
+import {
+  cajasParaValidar,
+  contar,
+  deudaMesesAnteriores,
+  resumenDelMes,
+  serieUltimos14,
+  type Supabase,
+} from "./datos";
 import { BarraConcepto, BarraEstimado, TarjetaAviso, type Aviso } from "./bloques";
+import { DeudaVencida } from "./deuda-vencida";
 
 /**
  * Inicio de Tesorería (J1, J4, J5, J7): no cobra ni tiene caja propia. Lo que
  * importa es cuánto se tendría que cobrar en el mes si pagan en término y cuánto se
  * cobró (estimado vs cobrado), el bono camioneros aparte, y lo que espera su control:
- * cajas para validar, transferencias sin conciliar y cheques para depositar.
+ * cajas para validar, transferencias sin conciliar y cheques para depositar. Debajo del
+ * mes, aparte, la deuda vencida de los meses anteriores (10/12/2026).
  */
 export async function InicioTesoreria({ perfil, supabase }: { perfil: Perfil; supabase: Supabase }) {
   const org = perfil.org_id;
@@ -30,6 +39,7 @@ export async function InicioTesoreria({ perfil, supabase }: { perfil: Perfil; su
     transferenciasBono,
     transferenciasGastos,
     transferenciasVentas,
+    deudaAnterior,
   ] = await Promise.all([
       resumenDelMes(supabase, periodo),
       serieUltimos14(supabase),
@@ -89,6 +99,7 @@ export async function InicioTesoreria({ perfil, supabase }: { perfil: Perfil; su
           .eq("anulado", false)
           .eq("conciliado", false)
       ),
+      deudaMesesAnteriores(supabase, org),
     ]);
   // En Tesorería → Conciliar van en listas separadas (cobros, bono camioneros y gastos por
   // banco): el aviso dice cuántas de cada una, así los números de las dos pantallas cuadran.
@@ -172,92 +183,95 @@ export async function InicioTesoreria({ perfil, supabase }: { perfil: Perfil; su
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-      <Card data-tour={conceptos.length === 0 ? "inicio-estimado-vacio" : "inicio-estimado"}>
-        <CardHeader>
-          <CardTitle className="text-lg">Estimado y cobrado de {labelPeriodo(periodo)}</CardTitle>
-          <CardDescription>
-            Lo que se tendría que cobrar en el mes si pagan en término y lo que ya entró.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {conceptos.length === 0 ? (
-            <p className="rounded-lg bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">
-              Administración todavía no generó {labelPeriodo(periodo)}. Cuando lo genere, vas a ver
-              acá cuánto se tendría que cobrar.
-            </p>
-          ) : (
-            <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <p className="text-sm text-muted-foreground">Se tendría que cobrar</p>
-                  <Money monto={montos.estimado} className="font-display text-3xl font-extrabold" />
-                  <p className="text-sm text-muted-foreground">pagando en término</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Se cobró</p>
-                  <p className="flex flex-wrap items-baseline gap-x-2">
-                    <Money monto={montos.cobrado} className="font-display text-3xl font-extrabold text-pagado" />
-                    <span className="text-lg font-semibold text-muted-foreground tabular">{pct} %</span>
-                  </p>
-                </div>
-              </div>
-              <BarraEstimado
-                montos={montos}
-                etiqueta={`Cobrado ${formatARS(montos.cobrado)} de ${formatARS(montos.estimado)} estimados pagando en término; falta cobrar ${formatARS(montos.falta)}`}
-              />
-              {montos.enTermino > 0.5 || montos.otorgados > 0.5 ? (
-                <div className="space-y-1 text-sm text-muted-foreground">
-                  {montos.enTermino > 0.5 ? (
-                    <p>
-                      Si pagan fuera de término: hasta{" "}
-                      <Money monto={montos.fueraDeTermino} className="font-semibold text-foreground" />. Son{" "}
-                      <Money monto={montos.enTermino} className="font-semibold text-foreground" /> más: el
-                      beneficio de quienes todavía no pagaron, pero están a tiempo. Si pagan después del
-                      vencimiento, lo pierden.
+      <div className="min-w-0 space-y-6">
+        <Card data-tour={conceptos.length === 0 ? "inicio-estimado-vacio" : "inicio-estimado"}>
+          <CardHeader>
+            <CardTitle className="text-lg">Estimado y cobrado de {labelPeriodo(periodo)}</CardTitle>
+            <CardDescription>
+              Lo que se tendría que cobrar en el mes si pagan en término y lo que ya entró.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {conceptos.length === 0 ? (
+              <p className="rounded-lg bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">
+                Administración todavía no generó {labelPeriodo(periodo)}. Cuando lo genere, vas a ver
+                acá cuánto se tendría que cobrar.
+              </p>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <p className="text-sm text-muted-foreground">Se tendría que cobrar</p>
+                    <Money monto={montos.estimado} className="font-display text-3xl font-extrabold" />
+                    <p className="text-sm text-muted-foreground">pagando en término</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Se cobró</p>
+                    <p className="flex flex-wrap items-baseline gap-x-2">
+                      <Money monto={montos.cobrado} className="font-display text-3xl font-extrabold text-pagado" />
+                      <span className="text-lg font-semibold text-muted-foreground tabular">{pct} %</span>
                     </p>
-                  ) : null}
-                  {montos.otorgados > 0.5 ? (
-                    <p>
-                      Beneficios ya otorgados a quienes pagaron en término:{" "}
-                      <Money monto={montos.otorgados} className="font-semibold text-foreground" />.
-                    </p>
-                  ) : null}
+                  </div>
                 </div>
-              ) : null}
+                <BarraEstimado
+                  montos={montos}
+                  etiqueta={`Cobrado ${formatARS(montos.cobrado)} de ${formatARS(montos.estimado)} estimados pagando en término; falta cobrar ${formatARS(montos.falta)}`}
+                />
+                {montos.enTermino > 0.5 || montos.otorgados > 0.5 ? (
+                  <div className="space-y-1 text-sm text-muted-foreground">
+                    {montos.enTermino > 0.5 ? (
+                      <p>
+                        Si pagan fuera de término: hasta{" "}
+                        <Money monto={montos.fueraDeTermino} className="font-semibold text-foreground" />. Son{" "}
+                        <Money monto={montos.enTermino} className="font-semibold text-foreground" /> más: el
+                        beneficio de quienes todavía no pagaron, pero están a tiempo. Si pagan después del
+                        vencimiento, lo pierden.
+                      </p>
+                    ) : null}
+                    {montos.otorgados > 0.5 ? (
+                      <p>
+                        Beneficios ya otorgados a quienes pagaron en término:{" "}
+                        <Money monto={montos.otorgados} className="font-semibold text-foreground" />.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
 
-              {/* Cada concepto contra su estimado, igual que en Reportes: cobrado + faltan = estimado. */}
-              <div className="divide-y border-t">
-                {conceptos.map((fila) => (
-                  <BarraConcepto key={fila.codigo} fila={fila} />
-                ))}
-              </div>
-            </>
-          )}
+                {/* Cada concepto contra su estimado, igual que en Reportes: cobrado + faltan = estimado. */}
+                <div className="divide-y border-t">
+                  {conceptos.map((fila) => (
+                    <BarraConcepto key={fila.codigo} fila={fila} />
+                  ))}
+                </div>
+              </>
+            )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">
-            <div className="flex items-center gap-3">
-              <span className="flex size-11 items-center justify-center rounded-xl bg-accent text-primary">
-                <Truck className="size-5" strokeWidth={2} />
-              </span>
-              <div>
-                <p className="text-sm text-muted-foreground">Bono camioneros del mes</p>
-                <Money monto={Number(bono?.cobrado ?? 0)} className="font-display text-2xl font-bold" />
-              </div>
-            </div>
-            {ventas > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">
               <div className="flex items-center gap-3">
                 <span className="flex size-11 items-center justify-center rounded-xl bg-accent text-primary">
-                  <PackageOpen className="size-5" strokeWidth={2} />
+                  <Truck className="size-5" strokeWidth={2} />
                 </span>
                 <div>
-                  <p className="text-sm text-muted-foreground">Ventas sin cliente del mes</p>
-                  <Money monto={ventas} className="font-display text-2xl font-bold" />
+                  <p className="text-sm text-muted-foreground">Bono camioneros del mes</p>
+                  <Money monto={Number(bono?.cobrado ?? 0)} className="font-display text-2xl font-bold" />
                 </div>
               </div>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
+              {ventas > 0 ? (
+                <div className="flex items-center gap-3">
+                  <span className="flex size-11 items-center justify-center rounded-xl bg-accent text-primary">
+                    <PackageOpen className="size-5" strokeWidth={2} />
+                  </span>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Ventas sin cliente del mes</p>
+                    <Money monto={ventas} className="font-display text-2xl font-bold" />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+        <DeudaVencida deuda={deudaAnterior} periodo={periodo} />
+      </div>
 
       <div className="space-y-6 max-lg:order-first">
         {avisos.map((aviso) => (

@@ -692,6 +692,44 @@ export function PantallaEstimadoTesoreria() {
   );
 }
 
+/**
+ * La deuda vencida de los meses anteriores (Líder y Tesorería, 10/12/2026): el total y un
+ * renglón por mes, aparte de lo del mes en curso.
+ */
+export function PantallaDeudaVencida() {
+  const meses: { mes: string; detalle: string; monto: number }[] = [
+    { mes: "Noviembre de 2026", detalle: "12 clientes", monto: 2310000 },
+    { mes: "Octubre de 2026", detalle: "3 clientes", monto: 640000 },
+    { mes: "Deuda pasada", detalle: "De antes del sistema · 2 clientes", monto: 1500000 },
+  ];
+  return (
+    <MarcoPantalla titulo="Inicio · Deuda vencida">
+      <Tarjeta className="space-y-2">
+        <TituloTarjeta>Deuda vencida</TituloTarjeta>
+        <Chico>Lo que quedó sin pagar de los meses anteriores, mes por mes, aparte de diciembre de 2026.</Chico>
+        <div>
+          <Money monto={4450000} className="font-display text-[1rem] font-extrabold text-pendiente" />
+          <Chico>vencido, de 15 clientes</Chico>
+        </div>
+        <div className="divide-y divide-border border-t border-border">
+          {meses.map((m, i) => {
+            const fila = (
+              <div className="flex items-center justify-between gap-2 px-1 py-1.5">
+                <div className="min-w-0">
+                  <p className="text-[0.75rem] font-medium">{m.mes}</p>
+                  <Chico>{m.detalle}</Chico>
+                </div>
+                <Money monto={m.monto} className="text-[0.78rem] font-semibold text-pendiente" />
+              </div>
+            );
+            return i === 0 ? <Resaltado key={m.mes}>{fila}</Resaltado> : <div key={m.mes}>{fila}</div>;
+          })}
+        </div>
+      </Tarjeta>
+    </MarcoPantalla>
+  );
+}
+
 // ---------------------------------------------------------------------------------------
 // Mapa
 // ---------------------------------------------------------------------------------------

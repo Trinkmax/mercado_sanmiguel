@@ -31,6 +31,7 @@ import {
   cajaDeHoy,
   cajasParaValidar,
   contar,
+  deudaMesesAnteriores,
   resumenDelMes,
   serieUltimos14,
   type CajaHoy,
@@ -38,6 +39,7 @@ import {
 } from "./datos";
 import { BarraConcepto, FilaEscritorio, TarjetaAviso, type Aviso } from "./bloques";
 import { Correcciones } from "./correcciones";
+import { DeudaVencida } from "./deuda-vencida";
 import { PlataDeHoy } from "./plata-hoy";
 
 /**
@@ -45,7 +47,8 @@ import { PlataDeHoy } from "./plata-hoy";
  * - Administración: su caja de hoy, la cobranza del mes y lo que espera su acción
  *   (rendiciones de portería, reaperturas, solicitudes asignadas, novedades del Jefe).
  * - Líder (control del dueño): su escritorio de decisiones, la plata de hoy de las
- *   dos cajas y las correcciones de la última semana; la cobranza del mes abajo.
+ *   dos cajas y las correcciones de la última semana; la cobranza del mes abajo y, aparte,
+ *   la deuda vencida de los meses anteriores (10/12/2026).
  */
 export async function InicioGestion({ perfil, supabase }: { perfil: Perfil; supabase: Supabase }) {
   const org = perfil.org_id;
@@ -67,6 +70,7 @@ export async function InicioGestion({ perfil, supabase }: { perfil: Perfil; supa
     altasJefe,
     solicitudesRes,
     conceptosPorteriaRes,
+    deudaAnterior,
   ] = await Promise.all([
     resumenDelMes(supabase, periodo),
     serieUltimos14(supabase),
@@ -136,6 +140,9 @@ export async function InicioGestion({ perfil, supabase }: { perfil: Perfil; supa
           .eq("org_id", org)
           .in("segmento", ["quinteros", "ambulantes"])
       : Promise.resolve({ data: [] as { codigo: string }[] }),
+    // La deuda de meses anteriores, aparte (pedido del Líder, 10/12/2026). Solo el Líder:
+    // Administración ve a sus puesteros con deuda en Clientes → «Vencidos».
+    esLider ? deudaMesesAnteriores(supabase, org) : Promise.resolve(null),
   ]);
 
   // Clientes con deuda vencida: Administración ve solo puesteros y empleados (los demás son de Portería).
@@ -334,103 +341,106 @@ export async function InicioGestion({ perfil, supabase }: { perfil: Perfil; supa
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <Card data-tour={conceptos.length === 0 ? "inicio-cobranza-vacia" : "inicio-cobranza-mes"}>
-          <CardHeader>
-            <CardTitle className="text-lg">Cobranza de {labelPeriodo(periodo)}</CardTitle>
-            {rol === "admin" ? (
-              <CardDescription>
-                Lo de los puesteros. Quintas y ambulantes los cobra el Jefe de Portería.
-              </CardDescription>
-            ) : null}
-            {ROLES_REPORTES.includes(rol) ? (
-              <CardAction>
-                <Link
-                  href="/reportes"
-                  className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
-                >
-                  Ver reportes
-                </Link>
-              </CardAction>
-            ) : null}
-          </CardHeader>
-          <CardContent>
-            {conceptos.length === 0 ? (
-              <div className="py-8 text-center text-muted-foreground">
-                <p className="font-medium text-foreground">Todavía no se generó {labelPeriodo(periodo)}.</p>
-                <p className="mt-1 text-sm">Generá el mes desde Facturación para ver lo que hay para cobrar.</p>
-                <Button asChild variant="outline" className="mt-4 min-h-11 text-base">
-                  <Link href="/facturacion">
-                    Ir a Facturación
-                    <ArrowRight className="size-4" />
+        <div className="min-w-0 space-y-6">
+          <Card data-tour={conceptos.length === 0 ? "inicio-cobranza-vacia" : "inicio-cobranza-mes"}>
+            <CardHeader>
+              <CardTitle className="text-lg">Cobranza de {labelPeriodo(periodo)}</CardTitle>
+              {rol === "admin" ? (
+                <CardDescription>
+                  Lo de los puesteros. Quintas y ambulantes los cobra el Jefe de Portería.
+                </CardDescription>
+              ) : null}
+              {ROLES_REPORTES.includes(rol) ? (
+                <CardAction>
+                  <Link
+                    href="/reportes"
+                    className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
+                  >
+                    Ver reportes
                   </Link>
-                </Button>
-              </div>
-            ) : (
-              <>
-                {/* Cada concepto contra su estimado, igual que en Tesorería y Reportes:
-                    cobrado + faltan = estimado (pagando en término). */}
-                <div className="divide-y">
-                  {conceptos.map((fila) => (
-                    <BarraConcepto key={fila.codigo} fila={fila} />
-                  ))}
+                </CardAction>
+              ) : null}
+            </CardHeader>
+            <CardContent>
+              {conceptos.length === 0 ? (
+                <div className="py-8 text-center text-muted-foreground">
+                  <p className="font-medium text-foreground">Todavía no se generó {labelPeriodo(periodo)}.</p>
+                  <p className="mt-1 text-sm">Generá el mes desde Facturación para ver lo que hay para cobrar.</p>
+                  <Button asChild variant="outline" className="mt-4 min-h-11 text-base">
+                    <Link href="/facturacion">
+                      Ir a Facturación
+                      <ArrowRight className="size-4" />
+                    </Link>
+                  </Button>
                 </div>
-                <div className="mt-4 space-y-2 border-t pt-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <p className="text-sm text-muted-foreground">Total del mes</p>
-                    {/* Dos tramos que bajan enteros, sin separador que pueda quedar colgando. */}
-                    <p className="flex flex-wrap gap-x-4 text-lg tabular">
-                      <span className="whitespace-nowrap">
-                        <Money monto={total.cobrado} className="font-bold text-pagado" />{" "}
-                        <span className="text-muted-foreground">cobrado</span>
-                      </span>
-                      <span className="whitespace-nowrap">
-                        <Money monto={total.falta} className="font-bold text-pendiente" />{" "}
-                        <span className="text-muted-foreground">por cobrar</span>
-                      </span>
+              ) : (
+                <>
+                  {/* Cada concepto contra su estimado, igual que en Tesorería y Reportes:
+                      cobrado + faltan = estimado (pagando en término). */}
+                  <div className="divide-y">
+                    {conceptos.map((fila) => (
+                      <BarraConcepto key={fila.codigo} fila={fila} />
+                    ))}
+                  </div>
+                  <div className="mt-4 space-y-2 border-t pt-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                      <p className="text-sm text-muted-foreground">Total del mes</p>
+                      {/* Dos tramos que bajan enteros, sin separador que pueda quedar colgando. */}
+                      <p className="flex flex-wrap gap-x-4 text-lg tabular">
+                        <span className="whitespace-nowrap">
+                          <Money monto={total.cobrado} className="font-bold text-pagado" />{" "}
+                          <span className="text-muted-foreground">cobrado</span>
+                        </span>
+                        <span className="whitespace-nowrap">
+                          <Money monto={total.falta} className="font-bold text-pendiente" />{" "}
+                          <span className="text-muted-foreground">por cobrar</span>
+                        </span>
+                      </p>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Estimado del mes
+                      {sinPorteria ? " (sin quintas ni ambulantes)" : ""}, pagando en término:{" "}
+                      <Money monto={total.estimado} className="font-semibold text-foreground" />.
+                      {total.enTermino > 0.5 ? (
+                        <>
+                          {" "}
+                          Si pagan fuera de término: hasta{" "}
+                          <Money monto={total.fueraDeTermino} className="font-semibold text-foreground" />.
+                        </>
+                      ) : null}
+                      {total.otorgados > 0.5 ? (
+                        <>
+                          {" "}
+                          Beneficios ya otorgados a quienes pagaron en término:{" "}
+                          <Money monto={total.otorgados} className="font-semibold text-foreground" />.
+                        </>
+                      ) : null}
                     </p>
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    Estimado del mes
-                    {sinPorteria ? " (sin quintas ni ambulantes)" : ""}, pagando en término:{" "}
-                    <Money monto={total.estimado} className="font-semibold text-foreground" />.
-                    {total.enTermino > 0.5 ? (
-                      <>
-                        {" "}
-                        Si pagan fuera de término: hasta{" "}
-                        <Money monto={total.fueraDeTermino} className="font-semibold text-foreground" />.
-                      </>
-                    ) : null}
-                    {total.otorgados > 0.5 ? (
-                      <>
-                        {" "}
-                        Beneficios ya otorgados a quienes pagaron en término:{" "}
-                        <Money monto={total.otorgados} className="font-semibold text-foreground" />.
-                      </>
-                    ) : null}
-                  </p>
+                </>
+              )}
+              {(bono && bono.cobrado > 0) || ventas > 0 ? (
+                <div className="mt-4 space-y-1 border-t pt-4 text-sm text-muted-foreground">
+                  {bono && bono.cobrado > 0 ? (
+                    <p className="flex items-center gap-2">
+                      <Truck className="size-4" strokeWidth={2} />
+                      Bono camioneros del mes:{" "}
+                      <Money monto={bono.cobrado} className="font-semibold text-foreground" />
+                    </p>
+                  ) : null}
+                  {ventas > 0 ? (
+                    <p className="flex items-center gap-2">
+                      <PackageOpen className="size-4" strokeWidth={2} />
+                      Ventas sin cliente del mes:{" "}
+                      <Money monto={ventas} className="font-semibold text-foreground" />
+                    </p>
+                  ) : null}
                 </div>
-              </>
-            )}
-            {(bono && bono.cobrado > 0) || ventas > 0 ? (
-              <div className="mt-4 space-y-1 border-t pt-4 text-sm text-muted-foreground">
-                {bono && bono.cobrado > 0 ? (
-                  <p className="flex items-center gap-2">
-                    <Truck className="size-4" strokeWidth={2} />
-                    Bono camioneros del mes:{" "}
-                    <Money monto={bono.cobrado} className="font-semibold text-foreground" />
-                  </p>
-                ) : null}
-                {ventas > 0 ? (
-                  <p className="flex items-center gap-2">
-                    <PackageOpen className="size-4" strokeWidth={2} />
-                    Ventas sin cliente del mes:{" "}
-                    <Money monto={ventas} className="font-semibold text-foreground" />
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
+              ) : null}
+            </CardContent>
+          </Card>
+          {esLider ? <DeudaVencida deuda={deudaAnterior} periodo={periodo} conLinks /> : null}
+        </div>
 
         <div className="space-y-6 max-lg:order-first">
           {rol === "admin" ? <CajaAdministracionHoy caja={cajaAdmin} /> : null}

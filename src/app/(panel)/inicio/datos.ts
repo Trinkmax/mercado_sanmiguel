@@ -1,7 +1,9 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { fechaLocal, hoyISO } from "@/lib/format";
+import { fechaLocal, hoyISO, periodoActual } from "@/lib/format";
 import { hoyCaja } from "@/lib/dia-caja";
+import { resumirDeudaAnterior, type DeudaAnterior } from "@/lib/deuda-anterior";
+import { todasLasFilasOError } from "@/components/comunicaciones/datos";
 import type { Arqueo } from "@/components/caja/arqueo-tipos";
 import {
   rangoUltimosDias,
@@ -127,6 +129,42 @@ export async function serieUltimos14(supabase: Supabase): Promise<PuntoCobranza[
   const rango = rangoUltimosDias(14);
   const { data } = await supabase.rpc("cobranza_diaria", { p_desde: rango.desde, p_hasta: rango.hasta });
   return serieDesdeTotales(rango.desde, rango.hasta, data ?? []);
+}
+
+/**
+ * La deuda de meses anteriores (src/lib/deuda-anterior.ts): los cargos pendientes de antes del
+ * mes en curso o ya vencidos, y los clientes dados de baja. La RLS les deja leer `cargos` y
+ * `clientes` a Tesorería y al Líder. En tandas: PostgREST corta en 1000 filas. null si algo
+ * falló: la tarjeta lo dice en vez de mostrar un número de menos.
+ */
+export async function deudaMesesAnteriores(supabase: Supabase, org: string): Promise<DeudaAnterior | null> {
+  const hoy = hoyISO();
+  const periodo = periodoActual();
+  const [cargos, bajas] = await Promise.all([
+    todasLasFilasOError((desde, hasta) =>
+      supabase
+        .from("cargos")
+        .select(
+          "id, periodo, vencimiento, estado, monto, monto_pagado, descuento_pronto_pago, mantiene_beneficio, reconocimiento, origen, cliente_id"
+        )
+        .eq("org_id", org)
+        .in("estado", ["pendiente", "parcial"])
+        .or(`periodo.lt.${periodo},vencimiento.lt.${hoy}`)
+        .order("id")
+        .range(desde, hasta)
+    ),
+    todasLasFilasOError((desde, hasta) =>
+      supabase
+        .from("clientes")
+        .select("id")
+        .eq("org_id", org)
+        .eq("activo", false)
+        .order("id")
+        .range(desde, hasta)
+    ),
+  ]);
+  if (cargos.error || bajas.error) return null;
+  return resumirDeudaAnterior(cargos.filas, hoy, periodo, new Set(bajas.filas.map((c) => c.id)));
 }
 
 /** Inicio del día argentino de hace `dias` días, como timestamptz ("2026-09-21T00:00:00-03:00"). */
