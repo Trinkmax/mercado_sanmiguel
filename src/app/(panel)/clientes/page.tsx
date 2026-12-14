@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronRight, ClipboardClock, UserPlus, Users } from "lucide-react";
 import { aplicaDirecto, requireRol } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { ROLES_GESTION_CLIENTES, ROLES_VEN_CLIENTES } from "@/lib/roles";
 import {
   coincideDni,
   dniBuscado,
@@ -10,7 +11,7 @@ import {
   textoDniCliente,
   type NivelDeuda,
 } from "@/lib/format";
-import { categoriasDeRol, LABEL_SEGMENTO, type CategoriaCliente, type Segmento } from "@/lib/segmentos";
+import { categoriasQueVe, LABEL_SEGMENTO, type CategoriaCliente, type Segmento } from "@/lib/segmentos";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -101,13 +102,15 @@ function ChipFiltro({
 }
 
 export default async function ClientesPage({ searchParams }: Props) {
-  const perfil = await requireRol("admin", "guardia", "lider");
+  const perfil = await requireRol(...ROLES_VEN_CLIENTES);
   const sp = await searchParams;
   const texto = (sp.q ?? "").trim();
   const filtros = leerFiltrosListado(sp);
   const esJefe = perfil.rol === "guardia";
   const esLider = aplicaDirecto(perfil.rol);
-  const categorias = categoriasDeRol(perfil.rol);
+  // Tesorería entra a mirar (13/12/2026): ve a todos, sin altas.
+  const gestiona = ROLES_GESTION_CLIENTES.includes(perfil.rol);
+  const categorias = categoriasQueVe(perfil.rol);
   const chipsSegmento = segmentosDeRol(perfil.rol);
   // Un segmento que el rol no tiene como chip (link viejo) no filtra.
   const seg = filtros.seg && chipsSegmento.includes(filtros.seg) ? filtros.seg : null;
@@ -307,16 +310,20 @@ export default async function ClientesPage({ searchParams }: Props) {
         descripcion={
           esJefe
             ? "La carpeta de cada quintero y ambulante: sus datos, su cuenta y sus documentos."
-            : "La carpeta de cada uno: sus datos, su cuenta, sus documentos y sus medidores."
+            : gestiona
+              ? "La carpeta de cada uno: sus datos, su cuenta, sus documentos y sus medidores."
+              : "La cuenta de cada uno: cuánto debe, de qué mes, qué pagó y qué paga por mes."
         }
       >
         {hayClientes ? <BotonExportar dataset="clientes" className="h-12 px-4 text-base" /> : null}
-        <Button asChild size="lg" className="h-12 px-6 text-base font-semibold" data-tour="clientes-nuevo">
-          <Link href="/clientes/nuevo">
-            <UserPlus className="size-5" />
-            {nuevo}
-          </Link>
-        </Button>
+        {gestiona ? (
+          <Button asChild size="lg" className="h-12 px-6 text-base font-semibold" data-tour="clientes-nuevo">
+            <Link href="/clientes/nuevo">
+              <UserPlus className="size-5" />
+              {nuevo}
+            </Link>
+          </Button>
+        ) : null}
       </PageHeader>
 
       {altasPendientes.length > 0 && !hayFiltro ? (
@@ -416,15 +423,19 @@ export default async function ClientesPage({ searchParams }: Props) {
           descripcion={
             esJefe
               ? "Dá de alta al primero. Al ambulante le podés cobrar apenas lo cargás."
-              : "Creá el primero para abrir su carpeta."
+              : gestiona
+                ? "Creá el primero para abrir su carpeta."
+                : "Los carga Administración. Cuando haya, los ves acá."
           }
         >
-          <Button asChild size="lg" className="h-12 px-5 font-semibold">
-            <Link href="/clientes/nuevo">
-              <UserPlus className="size-5" />
-              {nuevo}
-            </Link>
-          </Button>
+          {gestiona ? (
+            <Button asChild size="lg" className="h-12 px-5 font-semibold">
+              <Link href="/clientes/nuevo">
+                <UserPlus className="size-5" />
+                {nuevo}
+              </Link>
+            </Button>
+          ) : null}
         </EmptyState>
       ) : clientes.length === 0 ? (
         <EmptyState

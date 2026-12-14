@@ -84,8 +84,8 @@ export default async function SolicitudPage({ params }: Props) {
   const adjuntoUrl = s.adjunto_path ? urls.get(s.adjunto_path) : undefined;
   const adjuntoNombre = s.adjunto_path ? describirAdjunto(s.adjunto_path).nombre : null;
 
-  // Tesorería no ve Clientes (J4); el Jefe y Portería no ven puesteros: sin link a la ficha.
-  const puedeVerFicha = perfil.rol === "admin" || perfil.rol === "lider";
+  // El Jefe y Portería no ven puesteros: sin link a la ficha. Tesorería entra a mirar.
+  const puedeVerFicha = perfil.rol === "admin" || perfil.rol === "tesoreria" || perfil.rol === "lider";
   const puedeVerMapa = perfil.rol === "admin" || perfil.rol === "lider";
   const esJefeDePorteria = perfil.rol === "guardia" && s.origen === "porteria";
   const puedeActuar = perfil.rol === "admin" || perfil.rol === "lider" || esJefeDePorteria;

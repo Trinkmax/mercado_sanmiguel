@@ -69,7 +69,7 @@ function pasoDeudaVencida(rol: Rol): Paso {
     titulo: "La deuda de los meses anteriores",
     texto: lider
       ? "Aparte de lo del mes, lo que quedó sin pagar de los meses que ya vencieron: el total y un renglón por mes. Tocá un mes para verlo concepto por concepto en «Reportes»; «Ver quiénes deben» te lleva a la lista de clientes."
-      : "Aparte de lo del mes, lo que quedó sin pagar de los meses que ya vencieron: el total y un renglón por mes, con cuántos clientes lo deben.",
+      : "Aparte de lo del mes, lo que quedó sin pagar de los meses que ya vencieron: el total y un renglón por mes, con cuántos clientes lo deben. «Ver quiénes deben» te lleva a la lista de clientes.",
     consejo:
       "Lo que paga un cliente va primero a su deuda más vieja: esa plata suma en el mes de la deuda, no en lo cobrado del mes en curso.",
     variantes: {

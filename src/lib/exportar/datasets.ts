@@ -19,8 +19,9 @@ export type DefinicionDataset = {
   grupo: "cobranza" | "plata" | "gestion" | "personal";
 };
 
-/** Cada rol ve SUS clientes: Administración puesteros, el Jefe quinteros y ambulantes. */
-const CLIENTES: Rol[] = ["admin", "guardia", "lider"];
+/** Cada rol ve SUS clientes: Administración puesteros, el Jefe quinteros y ambulantes; Tesorería
+ * los mira a todos (13/12/2026). */
+const CLIENTES: Rol[] = ["admin", "guardia", "tesoreria", "lider"];
 
 export const DATASETS: Record<DatasetExportable, DefinicionDataset> = {
   balance_mensual: {

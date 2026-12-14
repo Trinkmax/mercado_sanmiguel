@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, FileCheck, HandCoins, Info, ReceiptText, ShieldQuestion, TriangleAlert, Zap } from "lucide-react";
 import { aplicaDirecto, requireRol, type Rol } from "@/lib/auth";
-import { ROLES_COBRAN } from "@/lib/roles";
+import { ROLES_COBRAN, ROLES_GESTION_CLIENTES, ROLES_VEN_CLIENTES } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import {
   formatARS,
@@ -16,10 +16,11 @@ import {
   SELLO_NIVEL_DEUDA,
   sumarMeses,
 } from "@/lib/format";
-import { categoriasDeRol, type CategoriaCliente } from "@/lib/segmentos";
+import { categoriasQueVe, type CategoriaCliente } from "@/lib/segmentos";
 import { primerMesDelSistema, textoPrimerMes } from "@/lib/deuda-pasada";
 import { MESES_ATRAS, mesesParaCargar, nombreMes, renglonDeCarpeta, vencimientoEnMes } from "@/lib/mes-anterior";
 import { decisionBeneficio } from "@/lib/beneficio";
+import { mesesConLibreDeuda } from "@/lib/libre-deuda";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,6 +50,7 @@ import { ConceptosCliente } from "@/components/clientes/conceptos-cliente";
 import type { CargoDelMes, MesGenerado } from "@/components/clientes/rige-desde";
 import { DocumentosCliente } from "@/components/clientes/documentos-cliente";
 import { PagosRecibidos } from "@/components/clientes/pagos-recibidos";
+import { QuePagaLectura } from "@/components/clientes/que-paga-lectura";
 import { ChipCategoria } from "@/components/clientes/chip-categoria";
 import { RegistrosCliente } from "@/components/clientes/registros-cliente";
 import { CircularesCliente } from "@/components/clientes/circulares-cliente";
@@ -301,7 +303,7 @@ async function FichaSoloEnergia({
 }
 
 export default async function FichaClientePage({ params, searchParams }: Props) {
-  const perfil = await requireRol("admin", "guardia", "lider");
+  const perfil = await requireRol(...ROLES_VEN_CLIENTES);
   const { id } = await params;
   const { tab } = await searchParams;
   if (!UUID.test(id)) notFound();
@@ -310,6 +312,8 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
   const esLider = aplicaDirecto(perfil.rol);
   const esJefe = perfil.rol === "guardia";
   const veEnergia = perfil.rol === "admin" || perfil.rol === "lider";
+  // Tesorería entra a mirar (13/12/2026): la cuenta, los pagos y qué paga, sin nada para tocar.
+  const gestiona = ROLES_GESTION_CLIENTES.includes(perfil.rol);
 
   const { data: cliente } = await supabase
     .from("clientes")
@@ -331,7 +335,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
     notFound();
   }
   const categoria = cliente.categoria as CategoriaCliente;
-  if (!categoriasDeRol(perfil.rol).includes(categoria)) {
+  if (!categoriasQueVe(perfil.rol).includes(categoria)) {
     if (perfil.rol === "admin") {
       return (
         <FichaSoloEnergia supabase={supabase} cliente={cliente} categoria={categoria} rol={perfil.rol} />
@@ -801,10 +805,15 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
   const puedeNoVino =
     (perfil.rol === "admin" || perfil.rol === "guardia" || perfil.rol === "lider") && cliente.cuotas_mes > 1;
 
+  // De qué meses se le puede dar el libre deuda (0071). Con el mes en curso sin pagar, arriba va el
+  // del mes pasado: es el que vienen a pedir. Los demás, en cada mes de «Cuenta».
+  const mesesLibres = gestiona ? mesesConLibreDeuda(cargos) : [];
+  const libreDelMesPasado = debe && mesesLibres[0] === mesPasado;
+
   const solapas = [
     { valor: "cuenta", label: "Cuenta" },
     { valor: "paga", label: "Qué paga" },
-    { valor: "documentos", label: "Documentos" },
+    ...(gestiona ? [{ valor: "documentos", label: "Documentos" }] : []),
     ...(puedeRegistrar ? [{ valor: "registros", label: "Registros" }] : []),
     // El empleado solo alquila cochera: sin medidores, salvo que le haya quedado alguno prendido.
     ...(veEnergia && (categoria !== "empleado" || medidoresActivos.length > 0)
@@ -834,32 +843,36 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                 </Link>
               </Button>
             ) : null}
-            {!debe ? (
+            {gestiona && (!debe || libreDelMesPasado) ? (
               <Button asChild variant="outline" size="lg" className="h-12 px-5 text-base">
-                <Link href={`/libre-deuda/${cliente.id}`}>
+                <Link href={`/libre-deuda/${cliente.id}${debe ? `?mes=${mesPasado}` : ""}`}>
                   <FileCheck className="size-5" />
-                  Libre deuda
+                  {debe ? `Libre deuda de ${nombreMes(mesPasado)}` : "Libre deuda"}
                 </Link>
               </Button>
             ) : null}
-            <EditarClienteDialog
-              cliente={{
-                ...cliente,
-                categoria,
-                tipo_persona: cliente.tipo_persona,
-              }}
-              rol={perfil.rol}
-              conceptosActivos={conceptosActivos}
-              lugaresSiPasaA={lugaresSiPasaA}
-              medidoresActivos={medidoresActivos}
-            />
-            <BajaCliente
-              clienteId={cliente.id}
-              nombre={cliente.nombre}
-              activo={cliente.activo}
-              rol={perfil.rol}
-              lugaresTexto={lugaresTexto}
-            />
+            {gestiona ? (
+              <>
+                <EditarClienteDialog
+                  cliente={{
+                    ...cliente,
+                    categoria,
+                    tipo_persona: cliente.tipo_persona,
+                  }}
+                  rol={perfil.rol}
+                  conceptosActivos={conceptosActivos}
+                  lugaresSiPasaA={lugaresSiPasaA}
+                  medidoresActivos={medidoresActivos}
+                />
+                <BajaCliente
+                  clienteId={cliente.id}
+                  nombre={cliente.nombre}
+                  activo={cliente.activo}
+                  rol={perfil.rol}
+                  lugaresTexto={lugaresTexto}
+                />
+              </>
+            ) : null}
           </PageHeader>
           {/* El Jefe no lee el plano con puesteros, pero sí ve a sus quinteros en la zona de
               quinteros del mapa de Portería (lo enfoca con ?cliente=) y las quintas de sus
@@ -874,6 +887,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
               quintero={quinteroActivo}
               // El Jefe no ve las cocheras en el plano: no se le dice que les falta lugar.
               sinLugar={cliente.activo && !esJefe ? sinLugar : undefined}
+              conMapa={gestiona}
             />
           ) : null}
         </div>
@@ -914,9 +928,9 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                 )}
               />
             </div>
-            {(tieneSaldoFavor && debe) || puedeDeudaPasada ? (
+            {(gestiona && tieneSaldoFavor && debe) || puedeDeudaPasada ? (
               <div className="flex flex-wrap items-center gap-2">
-                {tieneSaldoFavor && debe ? (
+                {gestiona && tieneSaldoFavor && debe ? (
                   <AplicarSaldoFavor clienteId={cliente.id} saldoFavor={saldoFavor} deuda={deuda} />
                 ) : null}
                 {puedeDeudaPasada ? (
@@ -1022,7 +1036,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                         ? "Reconocimiento de deuda"
                         : labelPeriodo(periodo)}
                   </CardTitle>
-                  <CardAction>
+                  <CardAction className="flex flex-col items-end gap-x-5 sm:flex-row sm:items-center">
                     <p className="text-sm text-muted-foreground">
                       {periodo === GRUPO_DEUDA_PASADA
                         ? `De antes de ${textoPrimerMes(primerMes)}`
@@ -1030,6 +1044,17 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
                           ? "Con plan de pago: no le hace perder el beneficio"
                           : `Vence el ${formatFecha(vencimientoDelMes(lista))}`}
                     </p>
+                    {mesesLibres.includes(periodo) ? (
+                      <Link
+                        href={`/libre-deuda/${cliente.id}?mes=${periodo}`}
+                        data-tour="clientes-libre-deuda-mes"
+                        aria-label={`Libre deuda de ${labelPeriodo(periodo).toLowerCase()}`}
+                        className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                      >
+                        <FileCheck className="size-4" strokeWidth={2} />
+                        Libre deuda
+                      </Link>
+                    ) : null}
                   </CardAction>
                 </CardHeader>
                 <CardContent className="divide-y">
@@ -1211,6 +1236,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
             rol={perfil.rol}
             hoy={hoy}
             puedeDeudaPasada={puedeDeudaPasada}
+            soloMira={!gestiona}
           />
         </TabsContent>
 
@@ -1248,35 +1274,42 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
               </CardContent>
             </Card>
           ) : null}
-          <ConceptosCliente
-            clienteId={cliente.id}
-            categoria={categoria}
-            cuotasMes={cliente.cuotas_mes}
-            items={itemsConceptos}
-            disponibles={disponibles}
-            altasPendientes={altasPendientes}
-            cuotasPedidas={cuotasPedidas}
-            rol={perfil.rol}
-            mesGenerado={mesGenerado}
-          />
+          {gestiona ? (
+            <ConceptosCliente
+              clienteId={cliente.id}
+              categoria={categoria}
+              cuotasMes={cliente.cuotas_mes}
+              items={itemsConceptos}
+              disponibles={disponibles}
+              altasPendientes={altasPendientes}
+              cuotasPedidas={cuotasPedidas}
+              rol={perfil.rol}
+              mesGenerado={mesGenerado}
+            />
+          ) : (
+            <QuePagaLectura items={itemsConceptos} categoria={categoria} cuotasMes={cliente.cuotas_mes} />
+          )}
         </TabsContent>
 
-        {/* ------------------------------------------------ Documentos */}
-        <TabsContent value="documentos" className="pt-4 text-base">
-          <DocumentosCliente
-            clienteId={cliente.id}
-            documentos={documentos.map((d) => ({
-              id: d.id,
-              titulo: d.titulo,
-              categoria: d.categoria,
-              creado_en: d.creado_en,
-              subidoPor: nombreUsuario(d.subido_por),
-              url: urlPorRuta.get(d.storage_path) ?? null,
-            }))}
-            usadas={categoriasUsadas}
-            puedeBorrar
-          />
-        </TabsContent>
+        {/* ------------------------------------------------ Documentos (la base se los muestra solo a
+            quien gestiona al cliente) */}
+        {gestiona ? (
+          <TabsContent value="documentos" className="pt-4 text-base">
+            <DocumentosCliente
+              clienteId={cliente.id}
+              documentos={documentos.map((d) => ({
+                id: d.id,
+                titulo: d.titulo,
+                categoria: d.categoria,
+                creado_en: d.creado_en,
+                subidoPor: nombreUsuario(d.subido_por),
+                url: urlPorRuta.get(d.storage_path) ?? null,
+              }))}
+              usadas={categoriasUsadas}
+              puedeBorrar
+            />
+          </TabsContent>
+        ) : null}
 
         {/* ------------------------------------------------ Registros (M5) */}
         {puedeRegistrar ? (

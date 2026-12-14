@@ -53,6 +53,14 @@ export function categoriasDeRol(rol: Rol): CategoriaCliente[] {
   }
 }
 
+/**
+ * Categorías que ve cada rol en Clientes: las que gestiona y, para Tesorería, todas (solo mira:
+ * valida la caja de Administración y la de portería). La base ya se las deja leer (RLS 0022).
+ */
+export function categoriasQueVe(rol: Rol): CategoriaCliente[] {
+  return rol === "tesoreria" ? CATEGORIAS : categoriasDeRol(rol);
+}
+
 // ---------------------------------------------------------------------------
 // Segmentos (no excluyentes)
 // ---------------------------------------------------------------------------

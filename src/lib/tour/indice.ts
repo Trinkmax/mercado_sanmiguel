@@ -138,7 +138,7 @@ export const CAPITULOS_META: Record<IdCapitulo, MetaCapitulo> = {
   clientes: {
     id: "clientes",
     ruta: "/clientes",
-    roles: ["admin", "guardia", "lider"],
+    roles: ["admin", "guardia", "tesoreria", "lider"],
     icono: Store,
     titulo: (rol) => nombreNav("/clientes", rol, "Clientes"),
     resumen: (rol) =>
@@ -146,7 +146,9 @@ export const CAPITULOS_META: Record<IdCapitulo, MetaCapitulo> = {
         ? "La carpeta de cada cliente: datos, qué paga, documentos y cuenta"
         : rol === "guardia"
           ? "La carpeta de cada quintero y ambulante, y cómo pedir un cambio"
-          : "La carpeta de cada cliente y cómo pedir un cambio",
+          : rol === "tesoreria"
+            ? "Cuánto debe cada cliente, de qué mes, qué pagó y qué paga por mes"
+            : "La carpeta de cada cliente y cómo pedir un cambio",
   },
   aprobaciones: {
     id: "aprobaciones",
@@ -210,7 +212,7 @@ export const CAPITULOS_META: Record<IdCapitulo, MetaCapitulo> = {
     roles: ["admin", "lider"],
     icono: FileCheck2,
     titulo: () => "Libres deuda",
-    resumen: () => "Los que pagaron todo el mes: sus libres deuda para imprimir juntos y entregar",
+    resumen: () => "Los que pagaron todo el mes, este o uno anterior: sus libres deuda para imprimir juntos",
   },
   facturacion: {
     id: "facturacion",
@@ -327,7 +329,7 @@ export const RECORRIDOS: Record<Rol, IdCapitulo[]> = {
     "gastos",
     "configuracion",
   ],
-  tesoreria: ["bienvenida", "inicio", "caja", "tesoreria", "cheques", "gastos", "solicitudes"],
+  tesoreria: ["bienvenida", "inicio", "caja", "tesoreria", "cheques", "gastos", "clientes", "solicitudes"],
   lider: [
     "bienvenida",
     "inicio",

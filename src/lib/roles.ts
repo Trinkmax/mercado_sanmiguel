@@ -20,7 +20,8 @@ export const DESCRIPCION_ROL: Record<Rol, string> = {
   guardia:
     "Cobra a quinteros, ambulantes y las cocheras, rinde la caja de portería y gestiona los usuarios de Portería",
   porteria: "Cobra el canon de transporte, registra el ingreso del personal y genera solicitudes",
-  tesoreria: "Valida cajas, concilia el banco y maneja cheques, gastos y el flujo de fondos",
+  tesoreria:
+    "Valida cajas, concilia el banco, maneja cheques, gastos y el flujo de fondos, y mira la cuenta de cada cliente",
   consejo: "Ya no se usa: lo que resuelve el Consejo lo registra el Líder de Procesos",
   lider:
     "Aprueba cambios, gestiona usuarios y personal, mira reportes y registra lo que resuelve el Consejo. Puede hacer todo lo de los demás",
@@ -45,6 +46,10 @@ export const ROLES_REPORTES: Rol[] = ["admin", "lider"];
 /** Roles que gestionan clientes: el Líder aplica directo; Administración (puesteros)
  * y el Jefe de Portería (quinteros y ambulantes) proponen y el Líder aprueba. */
 export const ROLES_GESTION_CLIENTES: Rol[] = ["admin", "guardia", "lider"];
+
+/** Roles que entran a Clientes: los que los gestionan y, desde el 13/12/2026, Tesorería, que
+ * solo mira (pedido del mercado: «que la tesorera pueda entrar a ver Clientes»). */
+export const ROLES_VEN_CLIENTES: Rol[] = [...ROLES_GESTION_CLIENTES, "tesoreria"];
 
 /** Roles de staff que se pueden asignar al crear un usuario (nunca Consejo). */
 export const ROLES_ASIGNABLES_STAFF: Rol[] = ["lider", "admin", "tesoreria", "guardia", "porteria"];

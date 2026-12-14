@@ -3464,6 +3464,15 @@ export type Database = {
           veces: number | null
         }[]
       }
+      libres_deuda_por_mes: {
+        Args: never
+        Returns: {
+          categoria: Database["public"]["Enums"]["categoria_cliente"]
+          listos: number
+          periodo: string
+          sin_imprimir: number
+        }[]
+      }
       lugares_del_cliente: {
         Args: { p_cliente: string }
         Returns: {

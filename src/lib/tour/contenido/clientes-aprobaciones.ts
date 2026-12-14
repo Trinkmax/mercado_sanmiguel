@@ -15,9 +15,11 @@ import {
   PantallaEditarQuintero,
   PantallaFichaPuestero,
   PantallaFichaQuintero,
+  PantallaFichaTesoreria,
   PantallaGuardarDirecto,
   PantallaListaClientes,
   PantallaListaJefe,
+  PantallaListaTesoreria,
   PantallaPedirCambio,
   PantallaPorcentaje,
   PantallaQuePaga,
@@ -26,6 +28,7 @@ import {
   PantallaRevisionJefe,
   PantallaSolapas,
   PantallaSolapasJefe,
+  PantallaSolapasTesoreria,
   PortadaAprobaciones,
   PortadaClientes,
   PortadaClientesJefe,
@@ -37,7 +40,7 @@ import {
 // → «Qué paga» (cantidad y porcentaje, que puede pasar de 100) → cómo se pide un cambio
 // → de vuelta en la lista, «Nuevo cliente» → el alta (/clientes/nuevo).
 // Administración ve solo puesteros y el Jefe de Portería solo quinteros y ambulantes; los dos
-// PROPONEN y el Líder aprueba. El Líder aplica directo.
+// PROPONEN y el Líder aprueba. El Líder aplica directo. Tesorería ve a todos y solo mira.
 // Producción arranca vacía: todo lo de la carpeta lleva `sinAncla` con su pantalla de ejemplo.
 //
 // Pestañas de la carpeta (?tab=): desde «Qué paga» los pasos van en FICHA_PAGA. Si el tour
@@ -109,7 +112,7 @@ function pasoArriba(jefe: boolean): Paso {
       "«Debe hoy» es lo que tiene que pagar. En verde, está al día; en ámbar, debe pero todavía no venció; en rojo, ya venció. Más arriba, «Cobrar» te lleva a cobrarle.",
     consejo: jefe
       ? "Si no debe nada, arriba aparece «Libre deuda» para darle su constancia."
-      : "¿Traía deuda de antes del sistema? Cargala con «Deuda pasada»: si tenía saldo a favor, se usa solo para pagarla. Si la reconoció y la paga con un plan, usá «Reconocimiento de deuda»: no le hace perder el beneficio. Si no debe nada, arriba aparece «Libre deuda».",
+      : "¿Traía deuda de antes del sistema? Cargala con «Deuda pasada»: si tenía saldo a favor, se usa solo para pagarla. Si la reconoció y la paga con un plan, usá «Reconocimiento de deuda»: no le hace perder el beneficio. Si no debe nada, arriba aparece «Libre deuda»; si debe solo este mes, el del mes pasado.",
     sinAncla: {
       titulo: "La carpeta, por arriba",
       texto:
@@ -454,6 +457,69 @@ function pasosLider(): Paso[] {
   ];
 }
 
+/** Tesorería (13/12/2026): entra a mirar la cuenta de cada uno, sin nada para tocar. */
+function pasosTesoreria(): Paso[] {
+  return [
+    {
+      id: "que-es",
+      ancla: "encabezado",
+      titulo: "La cuenta de cada cliente",
+      texto:
+        "Acá están todos: puesteros, quinteros, ambulantes y empleados. De cada uno ves cuánto debe, de qué mes y qué pagó. Es para mirar: los cambios los hacen Administración, el Jefe de Portería y el Líder.",
+    },
+    pasoBuscar(false, true),
+    {
+      ...pasoAbrir(false),
+      sinAncla: { ...pasoAbrir(false).sinAncla, pantalla: PantallaListaTesoreria },
+    },
+    {
+      id: "arriba",
+      ruta: FICHA,
+      entrar: FILA,
+      ancla: "clientes-deuda",
+      titulo: "Lo que debe, de un vistazo",
+      texto:
+        "«Debe hoy» es lo que tiene que pagar. En verde, está al día; en ámbar, debe pero todavía no venció; en rojo, ya venció. Al lado, si tiene plata a favor.",
+      sinAncla: {
+        titulo: "La carpeta, por arriba",
+        texto:
+          "Arriba de la carpeta están su nombre, sus sellos y cuánto debe hoy. En verde, está al día; en ámbar, debe pero todavía no venció; en rojo, ya venció.",
+        pantalla: PantallaFichaTesoreria,
+      },
+    },
+    {
+      id: "cuenta",
+      ruta: FICHA,
+      entrar: FILA,
+      ancla: "clientes-solapa-cuenta",
+      titulo: "Mes por mes, y cada recibo",
+      texto:
+        "«Cuenta» tiene lo que se le cobró cada mes, cuánto pagó y cuánto falta. Más abajo, en «Pagos recibidos», está cada recibo: cómo pagó, quién le cobró y «Ver recibo».",
+      consejo: "Arriba de los meses, «Cuenta corriente de la carpeta» la baja en Excel.",
+      sinAncla: {
+        texto:
+          "La carpeta tiene dos pestañas. En «Cuenta» está lo que se le cobró cada mes, cuánto pagó y cada recibo.",
+        pantalla: PantallaSolapasTesoreria,
+      },
+    },
+    {
+      id: "que-paga",
+      ruta: FICHA,
+      entrar: FILA,
+      ancla: "clientes-solapa-paga",
+      accion: "tocar",
+      titulo: "Qué paga por mes",
+      texto:
+        "En «Qué paga» está cada cosa que se le factura por mes, con su monto, y en cuántas veces lo paga. Tocala para verlo.",
+      sinAncla: {
+        texto: "En «Qué paga» está cada cosa que se le factura por mes, con su monto, y en cuántas veces lo paga.",
+        pantalla: PantallaSolapasTesoreria,
+        accion: "mirar",
+      },
+    },
+  ];
+}
+
 /** Capítulo "clientes" (metadatos en src/lib/tour/indice.ts). */
 export const CLIENTES: ContenidoCapitulo = {
   portada: PortadaClientes,
@@ -463,6 +529,7 @@ export const CLIENTES: ContenidoCapitulo = {
     if (rol === "guardia") return pasosJefe();
     if (rol === "lider") return pasosLider();
     if (rol === "admin") return pasosAdministracion();
+    if (rol === "tesoreria") return pasosTesoreria();
     return [];
   },
 };
@@ -576,7 +643,7 @@ export const APROBACIONES: ContenidoCapitulo = {
 };
 
 // ---------------------------------------------------------------------------------------
-// Libres deuda (admin, lider) · pedido del 12/11/2026
+// Libres deuda (admin, lider) · pedido del 12/11/2026; los meses anteriores, del 13/12/2026
 // ---------------------------------------------------------------------------------------
 
 /** Capítulo "libres-deuda" (metadatos en src/lib/tour/indice.ts). */
@@ -585,10 +652,19 @@ export const LIBRES_DEUDA: ContenidoCapitulo = {
     {
       id: "que-es",
       ancla: "encabezado",
-      titulo: "Los libres deuda del mes",
+      titulo: "Los libres deuda",
       texto:
         "Acá aparece cada cliente que pagó todo el mes y no debe nada de antes. Imprimís sus libres deuda juntos, los firmás y se los entregás.",
-      consejo: "El número al lado de «Libres deuda» en el menú te avisa cuántos faltan imprimir.",
+      consejo: "El número al lado de «Libres deuda» en el menú te avisa cuántos de este mes faltan imprimir.",
+    },
+    {
+      id: "meses",
+      ancla: "libres-meses",
+      titulo: "Cada solapa es un mes",
+      texto:
+        "Tocá un mes y ves los que lo tienen pago. Abajo del nombre dice cuántos faltan imprimir: así encontrás los que quedaron de meses anteriores.",
+      consejo:
+        "El de un mes que ya pasó se lo podés dar aunque ya deba el que corre: el papel dice hasta qué mes no debe.",
     },
     {
       id: "para-imprimir",
@@ -606,11 +682,18 @@ export const LIBRES_DEUDA: ContenidoCapitulo = {
       opcional: true,
     },
     {
+      id: "buscar",
+      ancla: "libres-buscar",
+      titulo: "¿Es para uno solo?",
+      texto: "Escribí su nombre, su apodo o su puesto. Se imprime solo lo que queda a la vista y marcado.",
+      opcional: true,
+    },
+    {
       id: "impresos",
       ancla: "libres-impresos",
       titulo: "Los ya impresos",
       texto: "Quedan abajo, con la fecha. Si se perdió alguno, marcalo y volvé a imprimirlo.",
-      consejo: "El libre deuda de un solo cliente también sale desde su ficha.",
+      consejo: "También sale desde su ficha: en «Cuenta», cada mes pago tiene su «Libre deuda».",
       opcional: true,
     },
   ],

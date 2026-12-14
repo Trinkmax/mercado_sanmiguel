@@ -54,7 +54,10 @@ pendiente, ámbar = parcial (pedido textual del cliente y ley del sistema).
 - `Sello` — sello de goma de estado (verde/rojo/ámbar/azul info/gris); `grande` rota −2,5°;
   `.animar-estampado` al confirmar un cobro o un ingreso de personal (único momento de motion autoral).
 - `BotonExportar` — link de descarga a Excel; `BotonImprimir` con `autoImprimir` (impresión directa).
-- Navegación en grupos plegables (Hoy siempre abierto; Gestión / Plata / Dirección se pliegan, recuerdan el estado en el dispositivo y se abren solos donde está el usuario) con badges ámbar de pendientes; roles con ≤ 7 entradas ven lista plana.
+- Navegación en grupos plegables (Hoy siempre abierto; Gestión / Plata / Dirección se pliegan, recuerdan el estado en el dispositivo y se abren solos donde está el usuario) con badges ámbar de pendientes; roles con ≤ 8 entradas ven lista plana.
+- `SolapasMeses` (Libres deuda) — los meses como solapas de la carpeta, pegadas a la hoja de abajo; cada una dice
+  cuánto falta en ese mes. Para pantallas donde importa ver de un vistazo qué quedó pendiente en otros meses; donde
+  solo se navega, alcanza con las flechas («◀ Noviembre ▶»).
 - `Codigo` — chip azul (`--accent`) con el código en Nunito bold (EXPP, AGUA…).
 - `Money` — todo importe pasa por acá (`formatARS`).
 - `PageHeader` — título Nunito bold text-2xl + descripción text-sm.

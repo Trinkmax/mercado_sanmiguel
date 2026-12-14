@@ -439,7 +439,7 @@ export async function InicioGestion({ perfil, supabase }: { perfil: Perfil; supa
               ) : null}
             </CardContent>
           </Card>
-          {esLider ? <DeudaVencida deuda={deudaAnterior} periodo={periodo} conLinks /> : null}
+          {esLider ? <DeudaVencida deuda={deudaAnterior} periodo={periodo} conReportes /> : null}
         </div>
 
         <div className="space-y-6 max-lg:order-first">

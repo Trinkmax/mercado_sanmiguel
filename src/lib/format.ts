@@ -133,6 +133,12 @@ export function labelPeriodo(periodo: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+/** "Noviembre"; con el año si no es el que corre: "Noviembre de 2025". */
+export function labelMes(periodo: string): string {
+  const completo = labelPeriodo(periodo);
+  return periodo.slice(0, 4) === hoyISO().slice(0, 4) ? completo.split(" ")[0] : completo;
+}
+
 /** Primer día del mes actual (huso argentino) como "YYYY-MM-DD". */
 export function periodoActual(): string {
   return `${hoyISO().slice(0, 7)}-01`;

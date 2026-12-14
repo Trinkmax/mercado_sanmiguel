@@ -10,6 +10,9 @@ import { Codigo } from "@/components/shared/codigo";
  * El libre deuda de un cliente, para firmar. Pedido del 12/11/2026: «deberían estar todos los
  * conceptos que él abona y que está pago» (antes faltaba la energía): lista lo del mes, la
  * energía con sus medidores, cada uno con «Pagado».
+ *
+ * El de un mes que ya pasó (`ld.hasta`, 13/12/2026) dice hasta qué mes no debe: hoy puede deber
+ * algo de después, así que no puede decir «al día de hoy».
  */
 export function HojaLibreDeuda({ ld }: { ld: LibreDeuda }) {
   const hoy = formatFecha(hoyISO());
@@ -25,7 +28,12 @@ export function HojaLibreDeuda({ ld }: { ld: LibreDeuda }) {
         </header>
 
         <div className="flex flex-wrap items-center justify-between gap-6">
-          <h1 className="font-display text-5xl font-bold tracking-wide uppercase">Libre deuda</h1>
+          <div className="space-y-1">
+            <h1 className="font-display text-5xl font-bold tracking-wide uppercase">Libre deuda</h1>
+            {ld.hasta ? (
+              <p className="font-display text-2xl font-semibold text-muted-foreground">{labelPeriodo(ld.hasta)}</p>
+            ) : null}
+          </div>
           <Sello grande estado="pagado" texto="Libre deuda" />
         </div>
 
@@ -39,13 +47,24 @@ export function HojaLibreDeuda({ ld }: { ld: LibreDeuda }) {
         </section>
 
         <p className="text-lg leading-relaxed">
-          No registra deudas con la Cooperativa Mercado San Miguel al <strong>{hoy}</strong>.
+          {ld.hasta ? (
+            <>
+              No registra deudas con la Cooperativa Mercado San Miguel por{" "}
+              <strong>{labelPeriodo(ld.hasta).toLowerCase()}</strong> ni por ningún mes anterior.
+            </>
+          ) : (
+            <>
+              No registra deudas con la Cooperativa Mercado San Miguel al <strong>{hoy}</strong>.
+            </>
+          )}
         </p>
 
         {ld.renglones.length > 0 ? (
           <section className="space-y-3">
             <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-              {ld.periodo ? `Lo que abona en ${labelPeriodo(ld.periodo).toLowerCase()}` : "Conceptos que abona"}
+              {ld.periodo
+                ? `${ld.hasta ? "Lo que abonó" : "Lo que abona"} en ${labelPeriodo(ld.periodo).toLowerCase()}`
+                : "Conceptos que abona"}
             </h2>
             <ul className="divide-y border-y">
               {ld.renglones.map((r, i) => (

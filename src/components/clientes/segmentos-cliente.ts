@@ -21,7 +21,7 @@ export function segmentosDeRol(rol: Rol): Segmento[] {
     "conteiners",
     "cocheras",
   ];
-  if (rol === "lider") return [...puesteros, "quinteros", "ambulantes", "empleados", "socios"];
+  if (rol === "lider" || rol === "tesoreria") return [...puesteros, "quinteros", "ambulantes", "empleados", "socios"];
   return [...puesteros, "empleados", "socios"];
 }
 

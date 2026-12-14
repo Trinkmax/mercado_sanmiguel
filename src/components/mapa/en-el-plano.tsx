@@ -27,6 +27,7 @@ export function EnElPlano({
   puedeUbicar,
   quintero = false,
   sinLugar,
+  conMapa = true,
 }: {
   clienteId: string;
   espacios: (Pick<Espacio, "tipo" | "numero" | "medio" | "x" | "y"> & { id?: string; propio?: boolean })[];
@@ -37,6 +38,8 @@ export function EnElPlano({
   /** Cocheras y galpones que factura: los que todavía no se ubicaron en el plano se
    * nombran igual (si no, la línea dice menos que su carpeta y que la lista de Clientes). */
   sinLugar?: { cocheras?: number; galpones?: number };
+  /** Tesorería no tiene el Mapa: ve dónde está, sin link. */
+  conMapa?: boolean;
 }) {
   const extras = sinLugar ? sinLugarEnPlano(sinLugar, espacios) : [];
   const nota =
@@ -49,7 +52,15 @@ export function EnElPlano({
     ) : null;
 
   let enlace: React.ReactNode = null;
-  if (espacios.length > 0) {
+  if (!conMapa) {
+    enlace =
+      espacios.length > 0 ? (
+        <p className="flex items-center gap-2 text-sm">
+          <MapPin className="size-4 shrink-0 text-muted-foreground" strokeWidth={2} />
+          <span className="min-w-0 font-medium break-words">{textoEspacios(espacios)}</span>
+        </p>
+      ) : null;
+  } else if (espacios.length > 0) {
     const texto = textoEspacios(espacios);
     // Con un solo lugar, el link lo enfoca exacto (hay números repetidos en el dibujo).
     const unico = espacios.length === 1 && espacios[0].id ? espacios[0].id : null;

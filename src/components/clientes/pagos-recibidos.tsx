@@ -44,6 +44,8 @@ export type PagoFicha = {
  * mientras Tesorería no la validó. Una caja validada se reabre primero (0056).
  * Lo que quedó a favor porque era para una deuda de antes del sistema no se anula: se carga la
  * «Deuda pasada» y se descuenta sola.
+ *
+ * `soloMira` (Tesorería, 13/12/2026): sin «Anular»; lo hace desde la caja de ese día.
  */
 export function PagosRecibidos({
   pagos,
@@ -52,6 +54,7 @@ export function PagosRecibidos({
   rol,
   hoy,
   puedeDeudaPasada,
+  soloMira = false,
 }: {
   pagos: PagoFicha[];
   nombreUsuario: (userId: string | null) => string;
@@ -62,6 +65,7 @@ export function PagosRecibidos({
   hoy: string;
   /** Administración y el Líder cargan la deuda pasada. */
   puedeDeudaPasada: boolean;
+  soloMira?: boolean;
 }) {
   // Los pagos vienen del más nuevo al más viejo: el orden de los lotes se conserva.
   const lotes = new Map<string, PagoFicha[]>();
@@ -86,7 +90,7 @@ export function PagosRecibidos({
       algunaAnulada: vigentes.length > 0 && vigentes.length < ordenadas.length,
       sobrante: Math.round(sobrante * 100) / 100,
       medios: vigentes.map((l) => (LABEL_MEDIO[l.medio] ?? l.medio).toLowerCase()).join(" + "),
-      puedeAnular: !anulado && caja !== null && permisosCaja(rol, caja.tipo, caja, hoy).anularCobros,
+      puedeAnular: !soloMira && !anulado && caja !== null && permisosCaja(rol, caja.tipo, caja, hoy).anularCobros,
     };
   });
 
@@ -100,7 +104,9 @@ export function PagosRecibidos({
         ? "Un cobro se anula mientras su caja está abierta: si la de ese día ya se cerró (o Tesorería ya la validó), reabrila desde «Caja»."
         : rol === "guardia"
           ? "Un cobro se anula mientras la caja de portería de ese día está abierta."
-          : null;
+          : rol === "tesoreria"
+            ? "Un cobro se anula desde la caja de ese día, en «Cajas del día», mientras no esté validada."
+            : null;
 
   return (
     <Card className="text-base">

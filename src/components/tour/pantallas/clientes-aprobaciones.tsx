@@ -282,7 +282,16 @@ function FilaClienteEjemplo({ c }: { c: FilaCliente }) {
   );
 }
 
-function ListaEjemplo({ jefe = false, resaltar }: { jefe?: boolean; resaltar: "fila" | "buscar" | null }) {
+function ListaEjemplo({
+  jefe = false,
+  lectura = false,
+  resaltar,
+}: {
+  jefe?: boolean;
+  /** Tesorería: entra a mirar, sin altas. */
+  lectura?: boolean;
+  resaltar: "fila" | "buscar" | null;
+}) {
   const filas = jefe ? DE_PORTERIA : PUESTEROS;
   const titulo = jefe ? "Quinteros y ambulantes" : "Clientes";
   const buscado = resaltar === "buscar";
@@ -319,10 +328,12 @@ function ListaEjemplo({ jefe = false, resaltar }: { jefe?: boolean; resaltar: "f
     <MarcoPantalla titulo={titulo}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-display text-[0.9rem] font-bold">{titulo}</p>
-        <BotonEjemplo className="min-h-7 px-2 text-[0.72rem]">
-          <UserPlus />
-          {jefe ? "Nuevo quintero o ambulante" : "Nuevo cliente"}
-        </BotonEjemplo>
+        {lectura ? null : (
+          <BotonEjemplo className="min-h-7 px-2 text-[0.72rem]">
+            <UserPlus />
+            {jefe ? "Nuevo quintero o ambulante" : "Nuevo cliente"}
+          </BotonEjemplo>
+        )}
       </div>
       {buscado ? <Resaltado className="p-1">{buscar}</Resaltado> : buscar}
       <div className="space-y-1.5">
@@ -360,6 +371,11 @@ export function PantallaListaJefe() {
   return <ListaEjemplo jefe resaltar="fila" />;
 }
 
+/** La lista como la ve Tesorería: sin «Nuevo cliente». */
+export function PantallaListaTesoreria() {
+  return <ListaEjemplo lectura resaltar="fila" />;
+}
+
 /** El buscador y los botones para filtrar. */
 export function PantallaBuscarClientes() {
   return <ListaEjemplo resaltar="buscar" />;
@@ -373,7 +389,7 @@ export function PantallaBuscarJefe() {
 /* Ficha: arriba, pestañas, qué paga                                   */
 /* ------------------------------------------------------------------ */
 
-function FichaArriba({ jefe = false }: { jefe?: boolean }) {
+function FichaArriba({ jefe = false, lectura = false }: { jefe?: boolean; lectura?: boolean }) {
   const c = jefe
     ? {
         codigo: "201",
@@ -403,17 +419,19 @@ function FichaArriba({ jefe = false }: { jefe?: boolean }) {
         <p className="font-display text-[0.95rem] font-bold">{c.nombre}</p>
         <p className={cn(CHICO, "text-muted-foreground")}>{c.contacto}</p>
       </div>
-      <div className="flex flex-wrap gap-1.5">
-        <BotonEjemplo className="min-h-7 px-2">
-          <HandCoins /> Cobrar
-        </BotonEjemplo>
-        <BotonEjemplo variante="contorno" className="min-h-7 px-2">
-          <Pencil /> Editar
-        </BotonEjemplo>
-        <BotonEjemplo variante="contorno" className="min-h-7 border-transparent bg-transparent px-2 text-destructive">
-          <UserX /> Dar de baja
-        </BotonEjemplo>
-      </div>
+      {lectura ? null : (
+        <div className="flex flex-wrap gap-1.5">
+          <BotonEjemplo className="min-h-7 px-2">
+            <HandCoins /> Cobrar
+          </BotonEjemplo>
+          <BotonEjemplo variante="contorno" className="min-h-7 px-2">
+            <Pencil /> Editar
+          </BotonEjemplo>
+          <BotonEjemplo variante="contorno" className="min-h-7 border-transparent bg-transparent px-2 text-destructive">
+            <UserX /> Dar de baja
+          </BotonEjemplo>
+        </div>
+      )}
       <Resaltado className="flex flex-wrap items-end gap-x-6 gap-y-1 px-2 py-1.5">
         <div>
           <p className={cn(CHICO, "text-muted-foreground")}>Debe hoy</p>
@@ -427,7 +445,7 @@ function FichaArriba({ jefe = false }: { jefe?: boolean }) {
           <Money monto={0} className="block text-[1.15rem] font-bold text-muted-foreground/60" />
         </div>
         {/* Administración y el Líder: lo que debía antes del sistema, con o sin plan de pago (el Jefe no la carga). */}
-        {jefe ? null : (
+        {jefe || lectura ? null : (
           <>
             <BotonEjemplo variante="contorno" className="min-h-7 px-2">
               <History /> Deuda pasada
@@ -447,15 +465,22 @@ export function PantallaFichaPuestero() {
   return <FichaArriba />;
 }
 
+/** La carpeta como la ve Tesorería: lo que debe, sin botones. */
+export function PantallaFichaTesoreria() {
+  return <FichaArriba lectura />;
+}
+
 /** La carpeta de un quintero, como la ve el Jefe de Portería. */
 export function PantallaFichaQuintero() {
   return <FichaArriba jefe />;
 }
 
-function SolapasEjemplo({ jefe = false }: { jefe?: boolean }) {
-  const solapas = jefe
-    ? ["Cuenta", "Qué paga", "Documentos"]
-    : ["Cuenta", "Qué paga", "Documentos", "Registros", "Medidores"];
+function SolapasEjemplo({ jefe = false, lectura = false }: { jefe?: boolean; lectura?: boolean }) {
+  const solapas = lectura
+    ? ["Cuenta", "Qué paga"]
+    : jefe
+      ? ["Cuenta", "Qué paga", "Documentos"]
+      : ["Cuenta", "Qué paga", "Documentos", "Registros", "Medidores"];
   return (
     <MarcoPantalla titulo="Ficha del cliente">
       <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1">
@@ -497,6 +522,10 @@ export function PantallaSolapas() {
 
 export function PantallaSolapasJefe() {
   return <SolapasEjemplo jefe />;
+}
+
+export function PantallaSolapasTesoreria() {
+  return <SolapasEjemplo lectura />;
 }
 
 /** «Qué paga»: la expensa al 150 % (una y media) y 4 galpones al 110 %. */

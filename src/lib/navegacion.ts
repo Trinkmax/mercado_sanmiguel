@@ -57,7 +57,8 @@ export const ORDEN_GRUPOS: GrupoNav[] = ["hoy", "gestion", "plata", "direccion"]
  * - `guardia` es el Jefe de Portería: cobra quinteros y ambulantes, sin canon ni /porteria.
  * - `porteria` cobra el canon de transporte y registra ingresos (arranca en /porteria).
  * - El Líder de Procesos ve y opera todo (§1.3 D-P2), incluido Cobrar y Portería.
- * - Tesorería: sin Cobrar, Clientes, Mapa, Facturación, Energía, Reportes ni Configuración.
+ * - Tesorería: sin Cobrar, Mapa, Facturación, Energía, Reportes ni Configuración. A Clientes
+ *   entra solo a mirar (13/12/2026).
  * - El Consejo no tiene pantallas (F5): su perfil está desactivado.
  * Con MAX_PLANO entradas o menos (Portería, Jefe de Portería, Tesorería) el menú es
  * una lista plana; con más, se agrupa en Hoy / Gestión / Plata / Dirección. */
@@ -85,7 +86,7 @@ export const NAVEGACION: ItemNav[] = [
     label: "Clientes",
     icono: Store,
     grupo: "gestion",
-    roles: ["admin", "guardia", "lider"],
+    roles: ["admin", "guardia", "tesoreria", "lider"],
     porRol: { guardia: { label: "Quinteros y ambulantes", corto: "Quintas" } },
   },
   // Los que pagaron todo el mes: sus libres deuda para imprimir juntos (0064). El número
