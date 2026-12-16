@@ -1,6 +1,7 @@
 import { ArrowLeftRight, ArrowUpRight, FileCheck2, FileWarning, Landmark, PackageOpen, Truck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { formatARS, formatFecha, formatFechaHora } from "@/lib/format";
+import { formatUSD } from "@/lib/dolar";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Codigo } from "@/components/shared/codigo";
 import { Money } from "@/components/shared/money";
@@ -142,7 +143,7 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
       .limit(5),
     supabase
       .from("gastos")
-      .select("id, descripcion, monto, fecha_pago, rubro:rubros_gasto(codigo, nombre)")
+      .select("id, descripcion, monto, fecha_pago, pago_en_dolares, monto_usd, rubro:rubros_gasto(codigo, nombre)")
       .eq("estado", "pagado")
       .eq("medio_pago", "transferencia")
       .eq("conciliado", false)
@@ -229,7 +230,15 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
   const totalIngresos = filasIngresos.reduce((acc, i) => acc + i.monto, 0);
   const ingresosConciliados = ingresosConciliadosRes.data ?? [];
   const gastosBanco = gastosBancoRes.data ?? [];
-  const totalGastosBanco = gastosBanco.reduce((acc, g) => acc + Number(g.monto), 0);
+  // Los pagos con dólares del banco en US$ no suman a los pesos (se listan con sus dólares).
+  const totalGastosBanco = gastosBanco.reduce((acc, g) => acc + (g.pago_en_dolares ? 0 : Number(g.monto)), 0);
+  const totalGastosBancoUsd = gastosBanco.reduce((acc, g) => acc + (g.pago_en_dolares ? Number(g.monto_usd ?? 0) : 0), 0);
+  const textoTotalGastosBanco = [
+    totalGastosBanco > 0 || totalGastosBancoUsd === 0 ? formatARS(totalGastosBanco) : null,
+    totalGastosBancoUsd > 0 ? formatUSD(totalGastosBancoUsd) : null,
+  ]
+    .filter(Boolean)
+    .join(" y ");
   const gastosBancoConciliados = gastosBancoConciliadosRes.data ?? [];
   const conFactura = gastos.filter((g) => g.factura_path);
   const sinFactura = gastos.filter((g) => !g.factura_path);
@@ -405,8 +414,8 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
               <p className="flex items-center gap-2 rounded-lg bg-parcial-suave px-3 py-2 text-sm font-semibold text-parcial">
                 <ArrowUpRight className="size-4 shrink-0" strokeWidth={2} />
                 {gastosBanco.length === 1
-                  ? `1 pago por ${formatARS(totalGastosBanco)} sin conciliar`
-                  : `${gastosBanco.length} pagos por ${formatARS(totalGastosBanco)} sin conciliar`}
+                  ? `1 pago por ${textoTotalGastosBanco} sin conciliar`
+                  : `${gastosBanco.length} pagos por ${textoTotalGastosBanco} sin conciliar`}
               </p>
             ) : null}
           </Titulo>
@@ -423,11 +432,15 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
                       <p className="text-base font-medium break-words">{etiqueta}</p>
                       <p className="text-sm break-words text-muted-foreground">
                         <Rubro rubro={g.rubro} conDescripcion={Boolean(g.descripcion?.trim())} />
-                        Pagado por banco el {formatFecha(g.fecha_pago).slice(0, 5)}
+                        Pagado por banco{g.pago_en_dolares ? " en dólares" : ""} el {formatFecha(g.fecha_pago).slice(0, 5)}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 md:justify-end">
-                      <Money monto={g.monto} className="text-base font-semibold" />
+                      {g.pago_en_dolares && g.monto_usd !== null ? (
+                        <span className="text-base font-semibold tabular">{formatUSD(g.monto_usd)}</span>
+                      ) : (
+                        <Money monto={g.monto} className="text-base font-semibold" />
+                      )}
                       {puedeOperar ? (
                         <BotonTransferenciaBanco clase="gasto" id={g.id} conciliada={false} nombre={etiqueta} />
                       ) : (

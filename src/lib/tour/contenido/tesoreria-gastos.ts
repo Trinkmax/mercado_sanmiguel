@@ -310,6 +310,16 @@ export const GASTOS: ContenidoCapitulo = {
         },
       },
       {
+        // 0072: pagos con dólares.
+        id: "dolares",
+        ancla: ["gastos-pagar", "gastos-cargar"],
+        titulo: "¿Se pagó con dólares?",
+        texto:
+          "En «Pagar», elegí «Dólares»: salen de los dólares de Tesorería (efectivo o banco), nunca de la caja del día. La cotización viene de DolarHoy (blue u oficial, compra o venta) o escribís la que acordaste. Si la factura era en pesos, sigue en pesos y queda anotado cuántos dólares salieron.",
+        consejo:
+          "Si lo que compraste tiene precio en dólares, cargalo así: en «Cargar gasto», arriba del monto, elegí «Dólares». En el mes suma lo que valen en pesos con la cotización del día en que se paga.",
+      },
+      {
         id: "factura",
         ancla: ["gastos-adjuntar-factura", "gastos-comprobante"],
         titulo: "Guardá la factura",

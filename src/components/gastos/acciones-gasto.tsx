@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Undo2 } from "lucide-react";
 import { formatARS, formatFecha, montoATexto, parseMonto, sanitizarMonto } from "@/lib/format";
+import { formatUSD, pesosDeDolares } from "@/lib/dolar";
 import {
   anularGasto,
   corregirMontoGasto,
@@ -33,7 +34,16 @@ import {
   textoBotonPago,
   type InicioCuentas,
 } from "@/components/gastos/selector-origen";
-import { delDia, type CajaElegible, type OrigenPago } from "@/components/gastos/tipos";
+import {
+  SIN_DOLARES,
+  delDia,
+  textoMontoGasto,
+  type CajaElegible,
+  type DolaresGasto,
+  type OrigenPago,
+} from "@/components/gastos/tipos";
+import { calcularDolares, tocaDolares, type SaldosDolares } from "@/components/gastos/pago-en-dolares";
+import { useCotizaciones } from "@/components/dolar/use-cotizaciones";
 import { AlertaError } from "@/components/cobranza/alerta-error";
 import { llamarAccion } from "@/lib/llamar-accion";
 
@@ -43,6 +53,8 @@ export type GastoAcciones = {
   monto: number;
   estado: string;
   pagadoDesde: string | null;
+  /** 0072: gasto en dólares o pagado con dólares. */
+  dolares?: DolaresGasto;
 };
 
 type Dialogo = "pagar" | "anular" | "deshacer" | "monto" | null;
@@ -73,6 +85,13 @@ export function avisarPago(
         },
       }
     );
+  } else if (r.moneda === "USD" && r.usd !== null) {
+    toast.success(
+      `Pagado con ${formatUSD(r.usd)} de Tesorería el ${formatFecha(r.fechaPago).slice(0, 5)}.`,
+      r.cotizacion !== null && r.pesos !== null
+        ? { description: `A ${formatARS(r.cotizacion)} por dólar: ${formatARS(r.pesos)} en el mes.` }
+        : undefined
+    );
   } else {
     toast.success(`Pagado desde Tesorería el ${formatFecha(r.fechaPago).slice(0, 5)}.`);
   }
@@ -90,6 +109,7 @@ export function AccionesGasto({
   cajaPreseleccionadaId,
   soloPagar = false,
   inicioCuentas = null,
+  saldosDolares = null,
 }: {
   gasto: GastoAcciones;
   cajas: CajaElegible[];
@@ -102,12 +122,19 @@ export function AccionesGasto({
   soloPagar?: boolean;
   /** Para avisar si se paga con fecha de antes del saldo inicial de la cuenta. */
   inicioCuentas?: InicioCuentas | null;
+  /** Dólares de Tesorería (para «así quedan» al pagar con dólares), si quien paga los ve. */
+  saldosDolares?: SaldosDolares | null;
 }) {
   const router = useRouter();
+  const dg = gasto.dolares ?? SIN_DOLARES;
+  const enDolares = dg.moneda === "USD" && dg.montoUsd !== null;
   const [dialogo, setDialogo] = useState<Dialogo>(null);
   const [origen, setOrigen] = useState<OrigenPago>(() =>
-    origenInicial({ cajas, preferirCaja, cajaPreseleccionadaId, hoy })
+    origenInicial({ cajas, preferirCaja, cajaPreseleccionadaId, hoy, gasto: dg })
   );
+  // La cotización se pide solo si el pago toca dólares (y una vez por minuto para todas).
+  const { datos: cotizaciones } = useCotizaciones(dialogo === "pagar" && tocaDolares(origen, dg));
+  const calculo = calcularDolares(origen, cotizaciones, gasto.monto, dg);
   const [motivo, setMotivo] = useState("");
   const [montoNuevo, setMontoNuevo] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -117,9 +144,9 @@ export function AccionesGasto({
     setError(null);
     setMotivo("");
     if (cual === "pagar") {
-      setOrigen(origenInicial({ cajas, preferirCaja, cajaPreseleccionadaId, hoy }));
+      setOrigen(origenInicial({ cajas, preferirCaja, cajaPreseleccionadaId, hoy, gasto: dg }));
     }
-    if (cual === "monto") setMontoNuevo(montoATexto(gasto.monto));
+    if (cual === "monto") setMontoNuevo(montoATexto(enDolares ? dg.montoUsd ?? 0 : gasto.monto));
     setDialogo(cual);
   }
 
@@ -132,6 +159,10 @@ export function AccionesGasto({
         cajaId: origen.origen === "caja" ? origen.caja?.id ?? null : null,
         medio: origen.origen === "caja" ? "efectivo" : origen.medio,
         fecha: origen.origen === "tesoreria" ? origen.fecha : null,
+        moneda: origen.moneda,
+        usd: calculo && origen.moneda === "USD" ? calculo.usd : null,
+        cotizacion: calculo ? calculo.cotizacion : null,
+        cotizacionTipo: calculo ? calculo.tipo : null,
       }));
       if (!res.ok) {
         setError(res.error);
@@ -158,13 +189,13 @@ export function AccionesGasto({
     setError(null);
     const monto = parseMonto(montoNuevo);
     startTransition(async () => {
-      const res = await llamarAccion(() => corregirMontoGasto({ id: gasto.id, monto }));
+      const res = await llamarAccion(() => corregirMontoGasto({ id: gasto.id, monto, enDolares }));
       if (!res.ok) {
         setError(res.error);
         return;
       }
       setDialogo(null);
-      toast.success(`${gasto.etiqueta}: ahora es de ${formatARS(monto)}.`, {
+      toast.success(`${gasto.etiqueta}: ahora es de ${enDolares ? formatUSD(monto) : formatARS(monto)}.`, {
         description: "Cambió solo este gasto. Si cambia para todos los meses, cambialo en los fijos.",
       });
     });
@@ -183,7 +214,9 @@ export function AccionesGasto({
     });
   }
 
-  const puedePagar = origenCompleto(origen, hoy);
+  const puedePagar = origenCompleto(origen, hoy, calculo);
+  const textoMonto = textoMontoGasto(gasto.monto, dg);
+  const montoNuevoNum = parseMonto(montoNuevo);
 
   return (
     <>
@@ -237,7 +270,16 @@ export function AccionesGasto({
           <DialogHeader>
             <DialogTitle className="text-lg">Pagar {gasto.etiqueta}</DialogTitle>
             <DialogDescription className="text-base">
-              <Money monto={gasto.monto} className="text-2xl font-bold text-foreground" />
+              {enDolares ? (
+                <>
+                  <span className="text-2xl font-bold text-foreground tabular">{formatUSD(dg.montoUsd)}</span>
+                  <span className="ml-2 text-sm text-muted-foreground tabular">
+                    cargado como {formatARS(gasto.monto)}
+                  </span>
+                </>
+              ) : (
+                <Money monto={gasto.monto} className="text-2xl font-bold text-foreground" />
+              )}
             </DialogDescription>
           </DialogHeader>
           <SelectorOrigen
@@ -251,6 +293,7 @@ export function AccionesGasto({
             hoy={hoy}
             idBase={`pagar-${gasto.id}`}
             inicioCuentas={inicioCuentas}
+            dolares={{ gasto: dg, calculo, saldos: saldosDolares }}
           />
           {error ? <AlertaError error={error} titulo="No se pudo pagar" /> : null}
           {/* Una salida clara además de la X, como en Anular y Deshacer. */}
@@ -270,7 +313,7 @@ export function AccionesGasto({
               onClick={pagar}
             >
               {pendiente ? <Spinner className="size-5" /> : null}
-              {textoBotonPago(origen, gasto.monto, hoy)}
+              {textoBotonPago(origen, gasto.monto, hoy, calculo)}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -282,12 +325,12 @@ export function AccionesGasto({
           <DialogHeader>
             <DialogTitle className="text-lg">Cambiar el monto de {gasto.etiqueta}</DialogTitle>
             <DialogDescription className="text-base">
-              Ahora es de {formatARS(gasto.monto)}. Cambia solo este gasto, no los meses que vienen.
+              Ahora es de {textoMonto}. Cambia solo este gasto, no los meses que vienen.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             <Label htmlFor={`monto-${gasto.id}`} className="text-base">
-              Monto nuevo
+              {enDolares ? "Dólares nuevos" : "Monto nuevo"}
             </Label>
             <Input
               id={`monto-${gasto.id}`}
@@ -301,7 +344,11 @@ export function AccionesGasto({
               className="h-13 text-xl font-semibold tabular"
             />
             <p className="min-h-5 text-base font-semibold tabular text-muted-foreground">
-              {parseMonto(montoNuevo) > 0 ? formatARS(parseMonto(montoNuevo)) : "Los centavos van con coma: 1234,50"}
+              {montoNuevoNum > 0
+                ? enDolares && dg.cotizacion
+                  ? `${formatUSD(montoNuevoNum)} × ${formatARS(dg.cotizacion)} = ${formatARS(pesosDeDolares(montoNuevoNum, dg.cotizacion))}`
+                  : formatARS(montoNuevoNum)
+                : "Los centavos van con coma: 1234,50"}
             </p>
           </div>
           {error ? <AlertaError error={error} titulo="No se pudo cambiar el monto" /> : null}
@@ -311,7 +358,9 @@ export function AccionesGasto({
             </Button>
             <Button
               className="h-12 px-5 text-base font-semibold"
-              disabled={pendiente || !(parseMonto(montoNuevo) > 0) || parseMonto(montoNuevo) === gasto.monto}
+              disabled={
+                pendiente || !(montoNuevoNum > 0) || montoNuevoNum === (enDolares ? dg.montoUsd : gasto.monto)
+              }
               onClick={corregirMonto}
             >
               {pendiente ? <Spinner className="size-5" /> : null}
@@ -327,7 +376,7 @@ export function AccionesGasto({
           <DialogHeader>
             <DialogTitle className="text-lg">¿Anular {gasto.etiqueta}?</DialogTitle>
             <DialogDescription className="text-base">
-              {formatARS(gasto.monto)}. Queda anotado como anulado y no suma en el mes.
+              {textoMonto}. Queda anotado como anulado y no suma en el mes.
             </DialogDescription>
           </DialogHeader>
           {error ? <AlertaError error={error} titulo="No se pudo anular" /> : null}
@@ -349,8 +398,10 @@ export function AccionesGasto({
           <DialogHeader>
             <DialogTitle className="text-lg">¿Deshacer el pago de {gasto.etiqueta}?</DialogTitle>
             <DialogDescription className="text-base">
-              {formatARS(gasto.monto)} vuelve a Por pagar. Si salió de una caja, su arqueo se
-              corrige y queda anotado con tu nombre.
+              {dg.pagoEnDolares && dg.montoUsd !== null
+                ? `${formatARS(gasto.monto)} (${formatUSD(dg.montoUsd)}) vuelve a Por pagar y los dólares vuelven a Tesorería.`
+                : `${textoMonto} vuelve a Por pagar.`}{" "}
+              Si salió de una caja, su arqueo se corrige y queda anotado con tu nombre.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">

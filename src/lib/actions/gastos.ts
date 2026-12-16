@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireRol } from "@/lib/auth";
 import { ok, fallo, type ActionResult } from "@/lib/actions/result";
 import { hoyISO } from "@/lib/format";
+import { TIPOS_COTIZACION, pesosDeDolares } from "@/lib/dolar";
 import {
   rutaFacturaGasto,
   MIME_PERMITIDOS,
@@ -23,6 +24,11 @@ export type ResultadoPagoGasto = {
   efectivoCaja: number | null;
   fechaPago: string;
   arqueoRecalculado: boolean;
+  /** 0072: con qué se pagó y, si tocó dólares, cuántos, a cuánto y los pesos que quedaron. */
+  moneda: "ARS" | "USD";
+  usd: number | null;
+  cotizacion: number | null;
+  pesos: number | null;
 };
 
 function revalidarGastos() {
@@ -40,6 +46,14 @@ const fechaNoFutura = z.iso
   .date("La fecha no es válida.")
   .refine((f) => f <= hoyISO(), "La fecha de pago no puede ser futura.");
 
+/** Dólares o pesos por dólar: positivo, con hasta 2 decimales. */
+const positivo2 = (mensaje: string) =>
+  z
+    .number(mensaje)
+    .positive(mensaje)
+    .max(999_999_999_999, "Revisá el número: es demasiado grande.")
+    .transform((n) => Math.round(n * 100) / 100);
+
 const pagoSchema = z
   .object({
     id: z.uuid("No se reconoce el gasto. Actualizá la página."),
@@ -48,9 +62,19 @@ const pagoSchema = z
     cajaId: z.uuid("La caja no es válida. Actualizá la página.").nullable().optional(),
     medio: z.enum(["efectivo", "transferencia"], "Elegí efectivo o banco."),
     fecha: fechaNoFutura.nullable().optional(),
+    /** 0072: con qué se paga (sin esto, la moneda del gasto). */
+    moneda: z.enum(["ARS", "USD"], "Elegí pesos o dólares.").optional(),
+    /** Dólares que salen (gasto en pesos pagado con dólares). */
+    usd: positivo2("Poné cuántos dólares salieron.").nullable().optional(),
+    /** Pesos por dólar (gasto en dólares, o pagado con dólares). */
+    cotizacion: positivo2("Poné a cuánto se tomó el dólar.").nullable().optional(),
+    cotizacionTipo: z.enum(TIPOS_COTIZACION, "Elegí la cotización.").nullable().optional(),
   })
   .refine((d) => d.origen !== "caja" || d.medio === "efectivo", {
     message: "De la caja del día solo sale efectivo.",
+  })
+  .refine((d) => d.moneda !== "USD" || d.origen === "tesoreria", {
+    message: "Los dólares salen de Tesorería: elegí Tesorería (efectivo o banco en dólares).",
   });
 
 type EntradaPago = z.infer<typeof pagoSchema>;
@@ -65,6 +89,10 @@ async function llamarPagarGasto(
     p_medio: d.medio,
     ...(d.origen === "tesoreria" && d.fecha ? { p_fecha: d.fecha } : {}),
     ...(d.origen === "caja" && d.cajaId ? { p_caja: d.cajaId } : {}),
+    ...(d.moneda ? { p_moneda: d.moneda } : {}),
+    ...(d.usd ? { p_usd: d.usd } : {}),
+    ...(d.cotizacion ? { p_cotizacion: d.cotizacion } : {}),
+    ...(d.cotizacion && d.cotizacionTipo ? { p_cotizacion_tipo: d.cotizacionTipo } : {}),
   });
   if (error) return fallo(error);
   const r = (data ?? {}) as Record<string, unknown>;
@@ -77,6 +105,10 @@ async function llamarPagarGasto(
     efectivoCaja: num(r.efectivo_caja),
     fechaPago: String(r.fecha_pago ?? hoyISO()),
     arqueoRecalculado: Boolean(r.arqueo_recalculado),
+    moneda: r.moneda === "USD" ? "USD" : "ARS",
+    usd: num(r.usd),
+    cotizacion: num(r.cotizacion),
+    pesos: num(r.pesos),
   });
 }
 
@@ -102,6 +134,12 @@ const gastoSchema = z.object({
   periodo: periodoSchema,
   /** Clave de idempotencia del formulario: el reintento después de un corte de red no duplica. */
   ref: z.uuid("Actualizá la página y probá de nuevo.").nullable(),
+  /** 0072: gasto en dólares (monto = los dólares; los pesos se calculan con la cotización). */
+  moneda: z.enum(["ARS", "USD"]).default("ARS"),
+  cotizacion: positivo2("Poné a cuánto se toma el dólar.").nullable(),
+  cotizacion_tipo: z.enum(TIPOS_COTIZACION, "Elegí la cotización.").nullable(),
+}).refine((d) => d.moneda === "ARS" || (d.cotizacion !== null && d.cotizacion_tipo !== null), {
+  message: "Elegí a cuánto se toma el dólar.",
 });
 
 export type ResultadoCrearGasto = {
@@ -134,8 +172,14 @@ export async function crearGasto(formData: FormData): Promise<ActionResult<Resul
     notas: texto("notas") || null,
     periodo: texto("periodo"),
     ref: texto("ref") || null,
+    moneda: texto("moneda") || "ARS",
+    cotizacion: texto("cotizacion") ? Number(texto("cotizacion")) : null,
+    cotizacion_tipo: texto("cotizacion_tipo") || null,
   });
   if (!parsed.success) return fallo(parsed.error.issues[0].message);
+  const enDolares = parsed.data.moneda === "USD" && parsed.data.cotizacion !== null;
+  // En dólares, «monto» llega en US$; los pesos del gasto son US$ × cotización (como la base).
+  const montoPesos = enDolares ? pesosDeDolares(parsed.data.monto, parsed.data.cotizacion!) : parsed.data.monto;
 
   // Pago en el mismo paso (opcional): se valida antes de tocar nada.
   const origenPago = texto("pagar_origen");
@@ -147,6 +191,18 @@ export async function crearGasto(formData: FormData): Promise<ActionResult<Resul
       cajaId: texto("pagar_caja") || null,
       medio: texto("pagar_medio") || "efectivo",
       fecha: texto("pagar_fecha") || null,
+      // Un gasto en dólares que ya se pagó: con los dólares de Tesorería, a la misma cotización.
+      // Uno en pesos se puede pagar con dólares (los pesos no cambian).
+      ...(enDolares
+        ? { moneda: "USD" }
+        : texto("pagar_moneda") === "USD"
+          ? {
+              moneda: "USD",
+              usd: texto("pagar_usd") ? Number(texto("pagar_usd")) : null,
+              cotizacion: texto("pagar_cotizacion") ? Number(texto("pagar_cotizacion")) : null,
+              cotizacionTipo: texto("pagar_cotizacion_tipo") || null,
+            }
+          : {}),
     });
     if (!p.success) return fallo(p.error.issues[0].message);
     pago = {
@@ -154,6 +210,10 @@ export async function crearGasto(formData: FormData): Promise<ActionResult<Resul
       cajaId: p.data.cajaId,
       medio: p.data.medio,
       fecha: p.data.fecha,
+      moneda: p.data.moneda,
+      usd: p.data.usd,
+      cotizacion: p.data.cotizacion,
+      cotizacionTipo: p.data.cotizacionTipo,
     };
   }
 
@@ -190,7 +250,15 @@ export async function crearGasto(formData: FormData): Promise<ActionResult<Resul
       rubro_id: parsed.data.rubro_id,
       tipo: parsed.data.tipo,
       descripcion: parsed.data.descripcion,
-      monto: parsed.data.monto,
+      monto: montoPesos,
+      ...(enDolares
+        ? {
+            moneda: "USD" as const,
+            monto_usd: parsed.data.monto,
+            cotizacion: parsed.data.cotizacion,
+            cotizacion_tipo: parsed.data.cotizacion_tipo,
+          }
+        : {}),
       vencimiento: parsed.data.vencimiento,
       notas: parsed.data.notas,
       periodo: parsed.data.periodo,
@@ -345,6 +413,8 @@ const montoGastoSchema = z.object({
     .number("Poné el monto del gasto.")
     .positive("El monto tiene que ser mayor a cero.")
     .max(999_999_999_999, "Revisá el monto: es demasiado grande."),
+  /** 0072: en un gasto en dólares, el monto nuevo es en US$ (los pesos salen de su cotización). */
+  enDolares: z.boolean().optional(),
 });
 
 /**
@@ -357,13 +427,31 @@ export async function corregirMontoGasto(input: unknown): Promise<ActionResult> 
   if (!parsed.success) return fallo(parsed.error.issues[0].message);
 
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const monto = Math.round(parsed.data.monto * 100) / 100;
+  let cambio: { monto: number; monto_usd?: number } = { monto };
+  let cotizacionActual: number | null = null;
+  if (parsed.data.enDolares) {
+    const { data: actual } = await supabase
+      .from("gastos")
+      .select("moneda, cotizacion")
+      .eq("id", parsed.data.id)
+      .eq("org_id", perfil.org_id)
+      .maybeSingle();
+    if (!actual || actual.moneda !== "USD" || !actual.cotizacion) {
+      return fallo("Ese gasto ya no es en dólares. Actualizá la página.");
+    }
+    cotizacionActual = Number(actual.cotizacion);
+    cambio = { monto_usd: monto, monto: pesosDeDolares(monto, cotizacionActual) };
+  }
+  let consulta = supabase
     .from("gastos")
-    .update({ monto: Math.round(parsed.data.monto * 100) / 100 })
+    .update(cambio)
     .eq("id", parsed.data.id)
     .eq("org_id", perfil.org_id)
-    .eq("estado", "pendiente")
-    .select("id");
+    .eq("estado", "pendiente");
+  // Que la cotización no haya cambiado entre la lectura y el cambio (los pesos salen de ella).
+  if (cotizacionActual !== null) consulta = consulta.eq("cotizacion", cotizacionActual);
+  const { data, error } = await consulta.select("id");
 
   if (error) return fallo(error);
   if (!data || data.length === 0)

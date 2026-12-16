@@ -1369,6 +1369,8 @@ export type Database = {
           conciliado: boolean
           conciliado_en: string | null
           conciliado_por: string | null
+          cotizacion: number | null
+          cotizacion_tipo: string | null
           creado_en: string
           creado_por: string | null
           descripcion: string | null
@@ -1377,13 +1379,16 @@ export type Database = {
           fecha_pago: string | null
           id: string
           medio_pago: Database["public"]["Enums"]["medio_pago"] | null
+          moneda: Database["public"]["Enums"]["moneda"]
           monto: number
+          monto_usd: number | null
           notas: string | null
           org_id: string
           origen_id: string | null
           pagado_desde: string | null
           pagado_en: string | null
           pagado_por: string | null
+          pago_en_dolares: boolean
           pago_revertido_en: string | null
           pago_revertido_motivo: string | null
           pago_revertido_por: string | null
@@ -1402,6 +1407,8 @@ export type Database = {
           conciliado?: boolean
           conciliado_en?: string | null
           conciliado_por?: string | null
+          cotizacion?: number | null
+          cotizacion_tipo?: string | null
           creado_en?: string
           creado_por?: string | null
           descripcion?: string | null
@@ -1410,13 +1417,16 @@ export type Database = {
           fecha_pago?: string | null
           id?: string
           medio_pago?: Database["public"]["Enums"]["medio_pago"] | null
+          moneda?: Database["public"]["Enums"]["moneda"]
           monto: number
+          monto_usd?: number | null
           notas?: string | null
           org_id: string
           origen_id?: string | null
           pagado_desde?: string | null
           pagado_en?: string | null
           pagado_por?: string | null
+          pago_en_dolares?: boolean
           pago_revertido_en?: string | null
           pago_revertido_motivo?: string | null
           pago_revertido_por?: string | null
@@ -1435,6 +1445,8 @@ export type Database = {
           conciliado?: boolean
           conciliado_en?: string | null
           conciliado_por?: string | null
+          cotizacion?: number | null
+          cotizacion_tipo?: string | null
           creado_en?: string
           creado_por?: string | null
           descripcion?: string | null
@@ -1443,13 +1455,16 @@ export type Database = {
           fecha_pago?: string | null
           id?: string
           medio_pago?: Database["public"]["Enums"]["medio_pago"] | null
+          moneda?: Database["public"]["Enums"]["moneda"]
           monto?: number
+          monto_usd?: number | null
           notas?: string | null
           org_id?: string
           origen_id?: string | null
           pagado_desde?: string | null
           pagado_en?: string | null
           pagado_por?: string | null
+          pago_en_dolares?: boolean
           pago_revertido_en?: string | null
           pago_revertido_motivo?: string | null
           pago_revertido_por?: string | null
@@ -3499,10 +3514,14 @@ export type Database = {
       pagar_gasto: {
         Args: {
           p_caja?: string
+          p_cotizacion?: number
+          p_cotizacion_tipo?: string
           p_fecha?: string
           p_gasto: string
           p_medio?: Database["public"]["Enums"]["medio_pago"]
+          p_moneda?: Database["public"]["Enums"]["moneda"]
           p_origen: string
+          p_usd?: number
         }
         Returns: Json
       }

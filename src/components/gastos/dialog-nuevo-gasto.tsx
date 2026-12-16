@@ -3,8 +3,9 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronDown, Plus } from "lucide-react";
-import { formatARS, formatFecha, labelPeriodo, parseMonto, sanitizarMonto } from "@/lib/format";
+import { ChevronDown, DollarSign, Plus } from "lucide-react";
+import { formatARS, formatFecha, labelPeriodo, parseMonto, sanitizarMonto, type Moneda } from "@/lib/format";
+import { LABEL_COTIZACION, formatUSD } from "@/lib/dolar";
 import { crearGasto } from "@/lib/actions/gastos";
 import { comprimirImagen } from "@/lib/imagen";
 import { MIME_PERMITIDOS, TAMANO_MAX_SUBIDA } from "@/lib/storage";
@@ -42,7 +43,22 @@ import {
 } from "@/components/gastos/selector-origen";
 import { avisarPago } from "@/components/gastos/acciones-gasto";
 import { AlertaError } from "@/components/cobranza/alerta-error";
-import { delDia, type CajaElegible, type OrigenPago, type Rubro } from "@/components/gastos/tipos";
+import {
+  SIN_DOLARES,
+  delDia,
+  type CajaElegible,
+  type DolaresGasto,
+  type OrigenPago,
+  type Rubro,
+} from "@/components/gastos/tipos";
+import {
+  calcularDolares,
+  cuentaDolaresInicial,
+  tocaDolares,
+  type SaldosDolares,
+} from "@/components/gastos/pago-en-dolares";
+import { ElegirCotizacion } from "@/components/dolar/elegir-cotizacion";
+import { useCotizaciones } from "@/components/dolar/use-cotizaciones";
 import { llamarAccion } from "@/lib/llamar-accion";
 
 /** Qué quiere decir fijo o variable, según el rubro elegido y quién carga. */
@@ -69,6 +85,7 @@ export function DialogNuevoGasto({
   fijosCargados = {},
   puedeConfigurar = false,
   inicioCuentas = null,
+  saldosDolares = null,
 }: {
   rubros: Rubro[];
   frecuentes: string[];
@@ -89,6 +106,8 @@ export function DialogNuevoGasto({
   puedeConfigurar?: boolean;
   /** Para avisar si se paga con fecha de antes del saldo inicial de la cuenta. */
   inicioCuentas?: InicioCuentas | null;
+  /** Dólares de Tesorería (para «así quedan» al pagar con dólares), si quien carga los ve. */
+  saldosDolares?: SaldosDolares | null;
 }) {
   const router = useRouter();
   const cajaElegida = cajaPreseleccionadaId
@@ -98,6 +117,8 @@ export function DialogNuevoGasto({
   const [rubro, setRubro] = useState<Rubro | null>(rubroInicial);
   const [tipo, setTipo] = useState<"fijo" | "variable" | null>(rubroInicial?.tipo ?? null);
   const [monto, setMonto] = useState("");
+  /** 0072: un gasto en dólares (lo que se compró en dólares): el monto se escribe en US$. */
+  const [monedaGasto, setMonedaGasto] = useState<Moneda>("ARS");
   const [yaPagado, setYaPagado] = useState(Boolean(cajaElegida));
   const [origen, setOrigen] = useState<OrigenPago>(() =>
     origenInicial({ cajas, preferirCaja, cajaPreseleccionadaId, hoy })
@@ -109,11 +130,47 @@ export function DialogNuevoGasto({
   const refForm = useRef<string | null>(null);
 
   const montoNumero = parseMonto(monto);
+  const gastoEnDolares = monedaGasto === "USD";
+  // La cotización vive en `origen` (la misma para el gasto en dólares y para pagar con dólares).
+  const { datos: cotizaciones } = useCotizaciones(abierto && (gastoEnDolares || origen.moneda === "USD"));
+  const dolaresGasto: DolaresGasto = gastoEnDolares
+    ? { moneda: "USD", montoUsd: montoNumero, cotizacion: null, cotizacionTipo: null, pagoEnDolares: false }
+    : SIN_DOLARES;
+  const calculo = calcularDolares(origen, cotizaciones, montoNumero, dolaresGasto);
+  // Pesos del gasto: en dólares, US$ × cotización; en pesos, lo que se escribió.
+  const montoPesos = gastoEnDolares ? calculo?.pesos ?? 0 : montoNumero;
+  const calculoPago = yaPagado && tocaDolares(origen, dolaresGasto) ? calculo : null;
+  const textoMonto =
+    montoNumero > 0
+      ? gastoEnDolares
+        ? `${formatUSD(montoNumero)}${montoPesos > 0 ? ` (${formatARS(montoPesos)})` : ""}`
+        : formatARS(montoNumero)
+      : "";
+
+  function cambiarMoneda(m: Moneda) {
+    setMonedaGasto(m);
+    setError(null);
+    // Un gasto en dólares que ya se pagó sale de los dólares de Tesorería.
+    setOrigen((o) =>
+      m === "USD"
+        ? {
+            ...o,
+            moneda: "USD",
+            origen: "tesoreria",
+            caja: null,
+            medio: cuentaDolaresInicial(saldosDolares),
+            fecha: o.caja?.fecha ?? o.fecha,
+            usd: "",
+          }
+        : { ...o, moneda: "ARS", usd: "" }
+    );
+  }
 
   function reiniciar() {
     setRubro(rubroInicial);
     setTipo(rubroInicial?.tipo ?? null);
     setMonto("");
+    setMonedaGasto("ARS");
     setYaPagado(Boolean(cajaElegida));
     setOrigen(origenInicial({ cajas, preferirCaja, cajaPreseleccionadaId, hoy }));
     setError(null);
@@ -127,7 +184,11 @@ export function DialogNuevoGasto({
       return;
     }
     if (montoNumero <= 0) {
-      setError("Poné el monto del gasto.");
+      setError(gastoEnDolares ? "Poné cuántos dólares es el gasto." : "Poné el monto del gasto.");
+      return;
+    }
+    if (gastoEnDolares && !(calculo && calculo.cotizacion > 0)) {
+      setError("Elegí a cuánto se toma el dólar.");
       return;
     }
     if (!tipo) {
@@ -146,11 +207,23 @@ export function DialogNuevoGasto({
     fd.set("tipo", tipo);
     fd.set("monto", String(montoNumero));
     fd.set("periodo", periodo);
+    if (gastoEnDolares && calculo) {
+      fd.set("moneda", "USD");
+      fd.set("cotizacion", String(calculo.cotizacion));
+      fd.set("cotizacion_tipo", calculo.tipo);
+    }
     if (yaPagado) {
       fd.set("pagar_origen", origen.origen);
       fd.set("pagar_medio", origen.origen === "caja" ? "efectivo" : origen.medio);
       if (origen.origen === "caja" && origen.caja?.id) fd.set("pagar_caja", origen.caja.id);
       if (origen.origen === "tesoreria") fd.set("pagar_fecha", origen.fecha);
+      // Un gasto en pesos pagado con dólares: cuántos salieron y a cuánto (los pesos no cambian).
+      if (!gastoEnDolares && origen.moneda === "USD" && calculo) {
+        fd.set("pagar_moneda", "USD");
+        fd.set("pagar_usd", String(calculo.usd));
+        fd.set("pagar_cotizacion", String(calculo.cotizacion));
+        fd.set("pagar_cotizacion_tipo", calculo.tipo);
+      }
     }
     setError(null);
     startTransition(async () => {
@@ -185,13 +258,17 @@ export function DialogNuevoGasto({
             : "Ese gasto ya estaba cargado (del intento anterior): no se cargó dos veces."
         );
       } else {
-        toast.success(`Cargaste ${formatARS(montoNumero)} en ${labelPeriodo(periodo)}.`);
+        toast.success(`Cargaste ${textoMonto} en ${labelPeriodo(periodo)}.`);
       }
     });
   }
 
   const listo =
-    Boolean(rubro) && Boolean(tipo) && montoNumero > 0 && (!yaPagado || origenCompleto(origen, hoy));
+    Boolean(rubro) &&
+    Boolean(tipo) &&
+    montoNumero > 0 &&
+    montoPesos > 0 &&
+    (!yaPagado || origenCompleto(origen, hoy, calculoPago));
 
   return (
     <Dialog
@@ -262,24 +339,85 @@ export function DialogNuevoGasto({
           ) : null}
 
           <div className="space-y-2">
-            <Label htmlFor="gasto-monto" className="text-base">
-              Monto
-            </Label>
-            <Input
-              id="gasto-monto"
-              inputMode="decimal"
-              autoComplete="off"
-              className="h-13 text-xl font-semibold tabular"
-              placeholder="0"
-              value={monto}
-              onChange={(e) => {
-                setMonto(sanitizarMonto(e.target.value).slice(0, 15));
-                setError(null);
-              }}
-            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label htmlFor="gasto-monto" className="text-base">
+                {gastoEnDolares ? "Monto en dólares" : "Monto"}
+              </Label>
+              {/* 0072: lo que se compró en dólares se carga en dólares. */}
+              <div
+                role="radiogroup"
+                aria-label="Moneda del gasto"
+                className="inline-flex rounded-lg border bg-muted/50 p-0.5"
+              >
+                {(["ARS", "USD"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={monedaGasto === m}
+                    onClick={() => cambiarMoneda(m)}
+                    className={cn(
+                      "inline-flex min-h-10 items-center gap-1 rounded-md px-3 text-sm font-semibold transition-colors pointer-coarse:min-h-[44px]",
+                      monedaGasto === m
+                        ? "bg-card text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {m === "USD" ? <DollarSign className="size-3.5" strokeWidth={2.4} aria-hidden /> : null}
+                    {m === "ARS" ? "Pesos" : "Dólares"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="relative">
+              {gastoEnDolares ? (
+                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base font-semibold text-muted-foreground">
+                  US$
+                </span>
+              ) : null}
+              <Input
+                id="gasto-monto"
+                inputMode="decimal"
+                autoComplete="off"
+                className={cn("h-13 text-xl font-semibold tabular", gastoEnDolares && "pl-12")}
+                placeholder="0"
+                value={monto}
+                onChange={(e) => {
+                  setMonto(sanitizarMonto(e.target.value).slice(0, 15));
+                  setError(null);
+                }}
+              />
+            </div>
             <p className="min-h-5 text-base font-semibold tabular text-muted-foreground">
-              {montoNumero > 0 ? formatARS(montoNumero) : "Los centavos van con coma: 1234,50"}
+              {montoNumero <= 0
+                ? "Los centavos van con coma: 1234,50"
+                : gastoEnDolares
+                  ? calculo && calculo.cotizacion > 0
+                    ? `${formatUSD(montoNumero)} × ${formatARS(calculo.cotizacion)} = ${formatARS(montoPesos)} en pesos`
+                    : formatUSD(montoNumero)
+                  : formatARS(montoNumero)}
             </p>
+            {gastoEnDolares ? (
+              <div className="rounded-xl border bg-card p-3">
+                <ElegirCotizacion
+                  valor={origen.cotizacion}
+                  onCambiar={(c) => {
+                    setOrigen((o) => ({ ...o, cotizacion: c }));
+                    setError(null);
+                  }}
+                  idBase="nuevo-gasto-cot"
+                  nota={
+                    calculo && calculo.cotizacion > 0 ? (
+                      <>
+                        Suma {formatARS(montoPesos)} en los gastos de {labelPeriodo(periodo).toLowerCase()} (
+                        {LABEL_COTIZACION[calculo.tipo].toLowerCase()}). Si lo pagás otro día, se recalcula con el dólar
+                        de ese día.
+                      </>
+                    ) : null
+                  }
+                />
+              </div>
+            ) : null}
           </div>
 
           <fieldset className="space-y-2">
@@ -370,10 +508,17 @@ export function DialogNuevoGasto({
                 valor={origen}
                 onCambiar={setOrigen}
                 cajas={cajas}
-                monto={montoNumero}
+                monto={montoPesos}
                 hoy={hoy}
                 idBase="nuevo-gasto"
                 inicioCuentas={inicioCuentas}
+                dolares={{
+                  gasto: dolaresGasto,
+                  calculo: calculoPago,
+                  saldos: saldosDolares,
+                  // En dólares, la moneda y la cotización ya se eligieron arriba.
+                  fijo: gastoEnDolares,
+                }}
               />
             ) : null}
           </div>
@@ -388,8 +533,10 @@ export function DialogNuevoGasto({
           >
             {pendiente ? <Spinner className="size-5" /> : null}
             {yaPagado
-              ? `Cargar y pagar ${montoNumero > 0 ? formatARS(montoNumero) : ""}`.trim()
-              : `Cargar gasto${montoNumero > 0 ? ` de ${formatARS(montoNumero)}` : ""}`}
+              ? `Cargar y pagar ${
+                  origen.moneda === "USD" && calculo && calculo.usd > 0 ? formatUSD(calculo.usd) : textoMonto
+                }`.trim()
+              : `Cargar gasto${textoMonto ? ` de ${textoMonto}` : ""}`}
           </Button>
         </form>
       </DialogContent>

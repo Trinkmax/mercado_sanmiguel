@@ -15,6 +15,7 @@ import { CATEGORIAS, categoriasDeRol, LABEL_SEGMENTO, type CategoriaCliente, typ
 import { montosEstimado, sumarEstimado } from "@/lib/estimado";
 import { labelTipoRegistro } from "@/components/comunicaciones/constantes";
 import { etiquetaEspacio } from "@/components/mapa/geometria";
+import { LABEL_COTIZACION, type TipoCotizacion } from "@/lib/dolar";
 import type { DatasetExportable } from "@/lib/exportar/datasets";
 import { fechaExcel, fechaHoraExcel, siNo, type Celda, type Hoja } from "@/lib/exportar/xlsx";
 import {
@@ -415,7 +416,7 @@ async function gastos({ supabase, perfil, periodo }: ContextoExportacion): Promi
     supabase
       .from("gastos")
       .select(
-        "id, periodo, descripcion, tipo, monto, vencimiento, estado, fecha_pago, medio_pago, pagado_desde, pagado_por, comprobante_validado, creado_en, rubro:rubros_gasto(codigo, nombre), caja:cajas(fecha)"
+        "id, periodo, descripcion, tipo, monto, vencimiento, estado, fecha_pago, medio_pago, pagado_desde, pagado_por, comprobante_validado, creado_en, moneda, monto_usd, cotizacion, cotizacion_tipo, pago_en_dolares, rubro:rubros_gasto(codigo, nombre), caja:cajas(fecha)"
       )
       .eq("org_id", perfil.org_id)
       .eq("periodo", periodo)
@@ -452,6 +453,10 @@ async function gastos({ supabase, perfil, periodo }: ContextoExportacion): Promi
         { titulo: "Descripción", ancho: 36 },
         { titulo: "Tipo", ancho: 10 },
         { titulo: "Monto", tipo: "moneda" },
+        // 0072: gastos en dólares o pagados con dólares (el monto siempre es en pesos).
+        { titulo: "Dólares (US$)", tipo: "numero", ancho: 14 },
+        { titulo: "Cotización", tipo: "moneda", ancho: 13 },
+        { titulo: "Cotización de", ancho: 16 },
         { titulo: "Vencimiento", tipo: "fecha" },
         { titulo: "Estado", ancho: 11 },
         { titulo: "Fecha de pago", tipo: "fecha", ancho: 14 },
@@ -467,19 +472,27 @@ async function gastos({ supabase, perfil, periodo }: ContextoExportacion): Promi
         g.descripcion?.trim() ? g.descripcion : g.rubro?.nombre ?? "",
         etiqueta(LABEL_TIPO_GASTO, g.tipo),
         n(g.monto),
+        g.monto_usd === null ? null : n(g.monto_usd),
+        g.cotizacion === null ? null : n(g.cotizacion),
+        g.cotizacion_tipo ? LABEL_COTIZACION[g.cotizacion_tipo as TipoCotizacion] ?? g.cotizacion_tipo : "",
         fechaExcel(g.vencimiento),
         etiqueta(LABEL_ESTADO_GASTO, g.estado),
         fechaExcel(g.fecha_pago),
-        etiqueta(LABEL_MEDIO, g.medio_pago),
+        g.pago_en_dolares
+          ? `${etiqueta(LABEL_MEDIO, g.medio_pago)} en dólares`
+          : etiqueta(LABEL_MEDIO, g.medio_pago),
         origen(g),
         nombres.get(g.pagado_por ?? "") ?? "",
         siNo(g.comprobante_validado),
       ]),
       totales: [
-        ["", "", "", "Total pagado", "", tot.pagado, null, "", null, "", "", "", ""],
-        ["", "", "", "Total pendiente", "", tot.pendiente, null, "", null, "", "", "", ""],
+        ["", "", "", "Total pagado", "", tot.pagado, null, null, "", null, "", null, "", "", "", ""],
+        ["", "", "", "Total pendiente", "", tot.pendiente, null, null, "", null, "", null, "", "", "", ""],
       ],
-      notas: ["El mes de cada gasto es su período (el mes al que corresponde), no la fecha en que se pagó."],
+      notas: [
+        "El mes de cada gasto es su período (el mes al que corresponde), no la fecha en que se pagó.",
+        "El monto es siempre en pesos. En un gasto en dólares es dólares × cotización; en uno pagado con dólares, los dólares que se entregaron.",
+      ],
     },
   ];
 }

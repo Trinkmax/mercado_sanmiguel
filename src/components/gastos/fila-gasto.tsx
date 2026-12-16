@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FileText, Undo2 } from "lucide-react";
 import { formatFecha, formatFechaHora } from "@/lib/format";
+import { formatUSD, textoCotizacion } from "@/lib/dolar";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Codigo } from "@/components/shared/codigo";
@@ -9,8 +10,9 @@ import { Sello } from "@/components/shared/sello";
 import { AccionesGasto } from "@/components/gastos/acciones-gasto";
 import { AdjuntarFactura } from "@/components/gastos/adjuntar-factura";
 import { SelloComprobante } from "@/components/gastos/sello-comprobante";
-import { LABEL_MEDIO_GASTO, type CajaElegible } from "@/components/gastos/tipos";
+import { LABEL_MEDIO_GASTO, type CajaElegible, type DolaresGasto } from "@/components/gastos/tipos";
 import type { InicioCuentas } from "@/components/gastos/selector-origen";
+import type { SaldosDolares } from "@/components/gastos/pago-en-dolares";
 
 export type GastoFila = {
   id: string;
@@ -40,6 +42,8 @@ export type GastoFila = {
   revertido: { por: string; en: string; motivo: string } | null;
   /** "Agosto 2026" cuando se lista fuera de su mes (impagos de meses anteriores). */
   mes?: string | null;
+  /** 0072: gasto en dólares o pagado con dólares. */
+  dolares: DolaresGasto;
 };
 
 /**
@@ -60,6 +64,9 @@ export function textoPago(g: GastoFila): string {
       : "Con un cheque";
   }
   const medio = g.medioPago ? LABEL_MEDIO_GASTO[g.medioPago] ?? g.medioPago : "";
+  if (g.dolares.pagoEnDolares) {
+    return `Tesorería · ${g.medioPago === "transferencia" ? "Banco" : "Efectivo"} en dólares`;
+  }
   if (g.pagadoDesde === "caja") {
     return `Caja del ${g.cajaFecha ? formatFecha(g.cajaFecha).slice(0, 5) : "día"} · ${medio || "Efectivo"}`;
   }
@@ -76,6 +83,7 @@ export function FilaGasto({
   cajaPreseleccionadaId,
   verCheques,
   inicioCuentas = null,
+  saldosDolares = null,
 }: {
   g: GastoFila;
   hoy: string;
@@ -86,6 +94,7 @@ export function FilaGasto({
   /** Tesorería y el Líder entran a Cheques (ahí se deshace un pago con cheque). */
   verCheques: boolean;
   inicioCuentas?: InicioCuentas | null;
+  saldosDolares?: SaldosDolares | null;
 }) {
   const vencido = g.estado === "pendiente" && g.vencimiento !== null && g.vencimiento < hoy;
   const venceHoy = g.estado === "pendiente" && g.vencimiento === hoy;
@@ -110,6 +119,21 @@ export function FilaGasto({
 
   // Rubro con su nombre: el código solo (SEGUV, HONO…) no se entiende.
   const rubro = g.rubroNombre && !g.sinDescripcion ? g.rubroNombre : null;
+
+  // 0072: «US$ 500 · blue venta $ 1.705». En un gasto en dólares pendiente, la cotización es
+  // la de cuando se cargó (al pagarlo se toma la del día).
+  const d = g.dolares;
+  const dolares =
+    d.montoUsd !== null && (d.moneda === "USD" || d.pagoEnDolares) && g.estado !== "anulado" ? (
+      <p className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md bg-primary/[0.06] px-2 py-1 text-sm">
+        <span className="font-bold text-primary tabular">{formatUSD(d.montoUsd)}</span>
+        <span className="text-muted-foreground">
+          {d.pagoEnDolares ? "pagado con dólares" : g.estado === "pendiente" ? "en dólares" : "pagado en pesos"}
+          {d.cotizacion !== null ? ` · ${textoCotizacion(d.cotizacionTipo, d.cotizacion).toLowerCase()}` : ""}
+          {g.estado === "pendiente" && d.moneda === "USD" ? " (al cargarlo)" : ""}
+        </span>
+      </p>
+    ) : null;
 
   return (
     <li
@@ -145,6 +169,7 @@ export function FilaGasto({
             {vencimiento}
           </span>
         </p>
+        {dolares}
         {g.mes ? (
           // En rojo mientras está sin pagar; pagado hoy, solo recuerda de qué mes es.
           <p
@@ -229,12 +254,14 @@ export function FilaGasto({
               monto: g.monto,
               estado: g.estado,
               pagadoDesde: g.pagadoDesde,
+              dolares: g.dolares,
             }}
             cajas={cajas}
             hoy={hoy}
             preferirCaja={preferirCaja}
             cajaPreseleccionadaId={cajaPreseleccionadaId}
             inicioCuentas={inicioCuentas}
+            saldosDolares={saldosDolares}
           />
         )}
       </div>

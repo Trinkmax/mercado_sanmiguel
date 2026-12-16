@@ -4,6 +4,7 @@ import type { Moneda } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Money } from "@/components/shared/money";
 import { MontoMoneda } from "@/components/tesoreria/monto";
+import { EquivalentePesos } from "@/components/dolar/equivalente-pesos";
 import type { Cuenta, Flujo } from "@/components/tesoreria/tipos";
 
 /** Cuentas sin saldo inicial cargado: su número no es un saldo real (puede decir 0 y no serlo). */
@@ -93,7 +94,10 @@ export function FlujoFondos({ flujo, sinSaldo }: { flujo: Flujo; sinSaldo: SinSa
               <MontoMoneda monto={flujo.dolares.banco} moneda="USD" className="text-2xl font-bold" />
             </Dato>
           </div>
-          <p className="text-sm text-muted-foreground">Los dólares no se suman a los pesos.</p>
+          <div className="space-y-0.5 text-sm text-muted-foreground">
+            <EquivalentePesos usd={flujo.dolares.efectivo + flujo.dolares.banco} className="font-medium tabular" />
+            <p>Los dólares no se suman a los pesos.</p>
+          </div>
         </div>
 
         <div className="space-y-4 px-5 py-5 sm:px-6">

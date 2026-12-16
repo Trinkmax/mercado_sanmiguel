@@ -292,6 +292,8 @@ async function armarDatos(
           .eq("org_id", perfil.org_id)
           .eq("estado", "pagado")
           .eq("medio_pago", "transferencia")
+          // Los pagados con dólares del banco en US$ no son de la caja (que es en pesos), 0072.
+          .eq("pago_en_dolares", false)
           .eq("fecha_pago", caja.fecha)
           .order("pagado_en", { ascending: true })
       : Promise.resolve({ data: null }),

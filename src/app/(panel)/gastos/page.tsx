@@ -27,6 +27,7 @@ import { FiltroTipo, type FiltroTipoGasto } from "@/components/gastos/filtro-tip
 import { GrupoPlegable } from "@/components/gastos/grupo-plegable";
 import { cargarCajasElegibles } from "@/components/gastos/datos";
 import type { InicioCuentas } from "@/components/gastos/selector-origen";
+import type { SaldosDolares } from "@/components/gastos/pago-en-dolares";
 import {
   delDia,
   diasEntre,
@@ -39,7 +40,7 @@ export const metadata = { title: "Gastos" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const COLUMNAS_GASTO =
-  "id, descripcion, tipo, automatico, monto, estado, vencimiento, periodo, fecha_pago, medio_pago, pagado_desde, pagado_por, pagado_en, factura_path, comprobante_validado, notas, pago_revertido_por, pago_revertido_en, pago_revertido_motivo, rubro:rubros_gasto(codigo, nombre), caja:cajas(fecha)";
+  "id, descripcion, tipo, automatico, monto, estado, vencimiento, periodo, fecha_pago, medio_pago, pagado_desde, pagado_por, pagado_en, factura_path, comprobante_validado, notas, pago_revertido_por, pago_revertido_en, pago_revertido_motivo, moneda, monto_usd, cotizacion, cotizacion_tipo, pago_en_dolares, rubro:rubros_gasto(codigo, nombre), caja:cajas(fecha)";
 
 function GrupoGastos({
   titulo,
@@ -92,7 +93,9 @@ export default async function GastosPage({
     const { error: errorFijos } = await supabase.rpc("generar_gastos_fijos");
     if (errorFijos) console.error("generar_gastos_fijos", errorFijos.message);
   }
-  const [gastosRes, rubrosRes, usoRes, cajas, impagosRes, pagadosHoyAntRes, saldosRes] = await Promise.all([
+  // Los dólares de Tesorería (para «así quedan» al pagar con dólares): solo los que ven el flujo.
+  const veDolares = perfil.rol === "tesoreria" || perfil.rol === "lider";
+  const [gastosRes, rubrosRes, usoRes, cajas, impagosRes, pagadosHoyAntRes, saldosRes, flujoRes] = await Promise.all([
     supabase.from("gastos").select(COLUMNAS_GASTO).eq("periodo", periodo),
     supabase
       .from("rubros_gasto")
@@ -127,7 +130,8 @@ export default async function GastosPage({
           .gte("pagado_en", inicioDiaCaja(hoy))
           .limit(100)
       : null,
-    supabase.from("saldos_iniciales").select("medio, fecha").eq("moneda", "ARS"),
+    supabase.from("saldos_iniciales").select("medio, moneda, fecha"),
+    veDolares ? supabase.rpc("flujo_caja") : Promise.resolve({ data: null }),
   ]);
 
   const gastos = gastosRes.data ?? [];
@@ -208,6 +212,13 @@ export default async function GastosPage({
           }
         : null,
     mes: conMes ? labelPeriodo(g.periodo) : null,
+    dolares: {
+      moneda: g.moneda,
+      montoUsd: g.monto_usd === null ? null : Number(g.monto_usd),
+      cotizacion: g.cotizacion === null ? null : Number(g.cotizacion),
+      cotizacionTipo: g.cotizacion_tipo,
+      pagoEnDolares: g.pago_en_dolares,
+    },
   });
   const filas: GastoFila[] = gastos.map((g) => aFila(g));
   const filasAnteriores: GastoFila[] = deMesesAnteriores.map((g) => aFila(g, true));
@@ -306,13 +317,21 @@ export default async function GastosPage({
     .join("&");
 
   // Día en que arranca cada cuenta de Tesorería: un pago de antes no la baja (se avisa al pagar).
+  const saldoDesde = (medio: string, moneda: string) =>
+    (saldosRes.data ?? []).find((s) => s.medio === medio && s.moneda === moneda)?.fecha ?? null;
   const inicioCuentas: InicioCuentas = {
-    efectivo: (saldosRes.data ?? []).find((s) => s.medio === "efectivo")?.fecha ?? null,
-    banco: (saldosRes.data ?? []).find((s) => s.medio === "transferencia")?.fecha ?? null,
+    efectivo: saldoDesde("efectivo", "ARS"),
+    banco: saldoDesde("transferencia", "ARS"),
+    usd: { efectivo: saldoDesde("efectivo", "USD"), banco: saldoDesde("transferencia", "USD") },
   };
+  const dolaresFlujo = (flujoRes.data as { dolares?: { efectivo?: unknown; banco?: unknown } } | null)?.dolares;
+  const saldosDolares: SaldosDolares | null = dolaresFlujo
+    ? { efectivo: Number(dolaresFlujo.efectivo ?? 0), banco: Number(dolaresFlujo.banco ?? 0) }
+    : null;
   const filaProps = {
     hoy,
     inicioCuentas,
+    saldosDolares,
     puedeOperar,
     verCheques,
     cajas,
@@ -323,6 +342,7 @@ export default async function GastosPage({
   const mesEnFrase = labelPeriodo(periodo).toLowerCase();
   const propsDialogo = {
     inicioCuentas,
+    saldosDolares,
     rubros,
     frecuentes,
     periodo,

@@ -1,4 +1,5 @@
-import { fechaLocal, formatFecha, formatFechaLarga } from "@/lib/format";
+import { fechaLocal, formatARS, formatFecha, formatFechaLarga, type Moneda } from "@/lib/format";
+import { formatUSD, type CotizacionElegida } from "@/lib/dolar";
 
 /* Tipos y helpers de Gastos (client-safe). */
 
@@ -20,7 +21,42 @@ export type OrigenPago = {
   medio: "efectivo" | "transferencia";
   /** Fecha del pago desde Tesorería ("YYYY-MM-DD", no futura). */
   fecha: string;
+  /** 0072: con qué se paga. Los dólares salen solo de Tesorería (efectivo o banco en US$). */
+  moneda: Moneda;
+  /**
+   * Dólares que se entregan, tal como se tipearon (solo gasto en pesos pagado con dólares).
+   * Vacío = los que valen los pesos del gasto a la cotización elegida.
+   */
+  usd: string;
+  /** Cotización elegida (gasto en dólares, o gasto en pesos pagado con dólares). */
+  cotizacion: CotizacionElegida;
 };
+
+/** Lo que hace falta de un gasto para pagarlo en dólares o para mostrarlo (0072). */
+export type DolaresGasto = {
+  /** En qué moneda es el gasto. */
+  moneda: Moneda;
+  /** Dólares del gasto (moneda USD) o los entregados al pagar con dólares. */
+  montoUsd: number | null;
+  cotizacion: number | null;
+  cotizacionTipo: string | null;
+  /** Se pagó con dólares de Tesorería. */
+  pagoEnDolares: boolean;
+};
+
+export const SIN_DOLARES: DolaresGasto = {
+  moneda: "ARS",
+  montoUsd: null,
+  cotizacion: null,
+  cotizacionTipo: null,
+  pagoEnDolares: false,
+};
+
+/** "US$ 500 ($ 852.500)" para un gasto en dólares; "$ 852.500" para uno en pesos. */
+export function textoMontoGasto(monto: number, d: DolaresGasto | null | undefined): string {
+  if (d && d.moneda === "USD" && d.montoUsd !== null) return `${formatUSD(d.montoUsd)} (${formatARS(monto)})`;
+  return formatARS(monto);
+}
 
 /** Un gasto pendiente para elegir (pagar con un cheque, vincular, pagar desde Tesorería). */
 export type GastoPendiente = {

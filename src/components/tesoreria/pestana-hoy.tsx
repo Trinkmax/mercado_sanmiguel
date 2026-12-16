@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight } from "lucide-react";
 import type { Rol } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatARS, formatCuit, formatFecha } from "@/lib/format";
+import { formatUSD } from "@/lib/dolar";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Codigo } from "@/components/shared/codigo";
@@ -109,7 +110,9 @@ export async function PestanaHoy({
       .order("fecha_cobro", { ascending: true }),
     supabase
       .from("gastos")
-      .select("id, descripcion, monto, vencimiento, pagado_desde, rubro:rubros_gasto(codigo, nombre)")
+      .select(
+        "id, descripcion, monto, vencimiento, pagado_desde, moneda, monto_usd, cotizacion, cotizacion_tipo, rubro:rubros_gasto(codigo, nombre)"
+      )
       .eq("estado", "pendiente")
       .not("vencimiento", "is", null)
       .lte("vencimiento", sumarDias(hoy, 7))
@@ -252,7 +255,13 @@ export async function PestanaHoy({
                     </p>
                   </div>
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
-                    <Money monto={g.monto} className={vencido ? "text-lg font-bold text-pendiente" : "text-lg font-bold"} />
+                    {g.moneda === "USD" && g.monto_usd !== null ? (
+                      <span className={cn("text-lg font-bold tabular", vencido && "text-pendiente")}>
+                        {formatUSD(g.monto_usd)}
+                      </span>
+                    ) : (
+                      <Money monto={g.monto} className={vencido ? "text-lg font-bold text-pendiente" : "text-lg font-bold"} />
+                    )}
                     <AccionesGasto
                       gasto={{
                         id: g.id,
@@ -260,12 +269,24 @@ export async function PestanaHoy({
                         monto: Number(g.monto),
                         estado: "pendiente",
                         pagadoDesde: g.pagado_desde,
+                        dolares: {
+                          moneda: g.moneda,
+                          montoUsd: g.monto_usd === null ? null : Number(g.monto_usd),
+                          cotizacion: g.cotizacion === null ? null : Number(g.cotizacion),
+                          cotizacionTipo: g.cotizacion_tipo,
+                          pagoEnDolares: false,
+                        },
                       }}
                       cajas={cajasElegibles}
                       inicioCuentas={{
                         efectivo: saldos.find((x) => x.medio === "efectivo" && x.moneda === "ARS")?.fecha ?? null,
                         banco: saldos.find((x) => x.medio === "transferencia" && x.moneda === "ARS")?.fecha ?? null,
+                        usd: {
+                          efectivo: saldos.find((x) => x.medio === "efectivo" && x.moneda === "USD")?.fecha ?? null,
+                          banco: saldos.find((x) => x.medio === "transferencia" && x.moneda === "USD")?.fecha ?? null,
+                        },
                       }}
+                      saldosDolares={{ efectivo: flujo.dolares.efectivo, banco: flujo.dolares.banco }}
                       hoy={hoy}
                       preferirCaja={rol !== "tesoreria"}
                       soloPagar
