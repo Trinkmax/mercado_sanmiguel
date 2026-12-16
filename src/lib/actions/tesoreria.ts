@@ -81,6 +81,7 @@ const TIPOS_MOVIMIENTO = [
   "ajuste",
   "ingreso",
   "egreso",
+  "transferencia",
 ] as const;
 
 /** Pesos o dólares con hasta 2 decimales. */
@@ -100,7 +101,9 @@ const movimientoSchema = z
   .object({
     tipo: z.enum(TIPOS_MOVIMIENTO, "Elegí qué pasó."),
     moneda: z.enum(["ARS", "USD"], "Elegí pesos o dólares."),
-    cuenta: z.enum(["efectivo", "banco"], "Elegí efectivo o banco."),
+    cuenta: z.enum(["efectivo", "banco", "mercadopago"], "Elegí efectivo, banco o Mercado Pago."),
+    /** 0073: depósito (banco o Mercado Pago) y transferencia entre el banco y Mercado Pago. */
+    destino: z.enum(["banco", "mercadopago"]).optional(),
     monto: montoSchema,
     /** Solo ajustes: true = resta, false = suma. */
     resta: z.boolean().optional(),
@@ -123,6 +126,9 @@ const movimientoSchema = z
   })
   .refine((d) => d.tipo !== "deposito" || (d.comision ?? 0) < d.monto, {
     message: "La comisión no puede ser mayor que el depósito.",
+  })
+  .refine((d) => d.moneda === "ARS" || (d.cuenta !== "mercadopago" && d.destino !== "mercadopago"), {
+    message: "La cuenta de Mercado Pago es en pesos.",
   });
 
 export async function crearMovimiento(
@@ -142,6 +148,7 @@ export async function crearMovimiento(
     p_fecha: d.fecha,
     ...(d.descripcion ? { p_descripcion: d.descripcion } : {}),
     ...(d.tipo === "deposito" && (d.comision ?? 0) > 0 ? { p_comision: d.comision } : {}),
+    ...(d.destino && (d.tipo === "deposito" || d.tipo === "transferencia") ? { p_destino: d.destino } : {}),
     p_ref: d.ref,
   });
   if (error) return fallo(error);
@@ -218,11 +225,16 @@ export async function guardarSaldoInicial(
   monto: number,
   fecha: string,
   notas?: string,
-  motivo?: string
+  motivo?: string,
+  /** 0073: el saldo de la cuenta de Mercado Pago (medio transferencia, pesos). */
+  mercadopago = false
 ): Promise<ActionResult<{ corregido: boolean }>> {
   await requireRol("tesoreria", "lider");
   const parsed = saldoSchema.safeParse({ medio, moneda, monto, fecha, notas, motivo });
   if (!parsed.success) return fallo(parsed.error.issues[0].message);
+  if (mercadopago === true && (medio !== "transferencia" || moneda !== "ARS")) {
+    return fallo("La cuenta de Mercado Pago es en pesos.");
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("guardar_saldo_inicial", {
@@ -232,6 +244,7 @@ export async function guardarSaldoInicial(
     p_fecha: parsed.data.fecha,
     ...(parsed.data.notas ? { p_notas: parsed.data.notas } : {}),
     ...(parsed.data.motivo ? { p_motivo: parsed.data.motivo } : {}),
+    ...(mercadopago === true ? { p_mercadopago: true } : {}),
   });
   if (error) return fallo(error);
 

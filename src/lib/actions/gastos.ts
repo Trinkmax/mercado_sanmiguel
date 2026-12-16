@@ -69,12 +69,17 @@ const pagoSchema = z
     /** Pesos por dólar (gasto en dólares, o pagado con dólares). */
     cotizacion: positivo2("Poné a cuánto se tomó el dólar.").nullable().optional(),
     cotizacionTipo: z.enum(TIPOS_COTIZACION, "Elegí la cotización.").nullable().optional(),
+    /** 0073: transferencia desde la cuenta de Mercado Pago de Tesorería (pesos). */
+    mercadopago: z.boolean().optional(),
   })
   .refine((d) => d.origen !== "caja" || d.medio === "efectivo", {
     message: "De la caja del día solo sale efectivo.",
   })
   .refine((d) => d.moneda !== "USD" || d.origen === "tesoreria", {
     message: "Los dólares salen de Tesorería: elegí Tesorería (efectivo o banco en dólares).",
+  })
+  .refine((d) => !d.mercadopago || (d.origen === "tesoreria" && d.medio === "transferencia" && d.moneda !== "USD"), {
+    message: "Mercado Pago es una cuenta de Tesorería, en pesos.",
   });
 
 type EntradaPago = z.infer<typeof pagoSchema>;
@@ -93,6 +98,7 @@ async function llamarPagarGasto(
     ...(d.usd ? { p_usd: d.usd } : {}),
     ...(d.cotizacion ? { p_cotizacion: d.cotizacion } : {}),
     ...(d.cotizacion && d.cotizacionTipo ? { p_cotizacion_tipo: d.cotizacionTipo } : {}),
+    ...(d.mercadopago ? { p_mercadopago: true } : {}),
   });
   if (error) return fallo(error);
   const r = (data ?? {}) as Record<string, unknown>;
@@ -191,6 +197,7 @@ export async function crearGasto(formData: FormData): Promise<ActionResult<Resul
       cajaId: texto("pagar_caja") || null,
       medio: texto("pagar_medio") || "efectivo",
       fecha: texto("pagar_fecha") || null,
+      mercadopago: texto("pagar_mercadopago") === "1",
       // Un gasto en dólares que ya se pagó: con los dólares de Tesorería, a la misma cotización.
       // Uno en pesos se puede pagar con dólares (los pesos no cambian).
       ...(enDolares
@@ -211,6 +218,7 @@ export async function crearGasto(formData: FormData): Promise<ActionResult<Resul
       medio: p.data.medio,
       fecha: p.data.fecha,
       moneda: p.data.moneda,
+      mercadopago: p.data.mercadopago,
       usd: p.data.usd,
       cotizacion: p.data.cotizacion,
       cotizacionTipo: p.data.cotizacionTipo,

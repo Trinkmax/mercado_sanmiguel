@@ -33,7 +33,8 @@ const ingresoSchema = z
       .number({ error: "Poné cuánto se cobró" })
       .positive("Poné cuánto se cobró")
       .max(999_999_999_999, "El monto es demasiado grande: revisalo"),
-    medio: z.enum(["efectivo", "transferencia"], { error: "Elegí cómo te pagan" }),
+    /** 0073: «mercadopago» = transferencia a la cuenta de Mercado Pago. */
+    medio: z.enum(["efectivo", "transferencia", "mercadopago"], { error: "Elegí cómo te pagan" }),
     titular: z.string().trim().max(120, "El nombre del titular es demasiado largo").optional(),
     detalle: z.string().trim().max(200, "El detalle es demasiado largo (hasta 200 letras)").optional(),
     ref: z.uuid("No pudimos preparar el cobro. Recargá la página y probá de nuevo."),
@@ -43,7 +44,7 @@ const ingresoSchema = z
       .optional(),
   })
   .superRefine((d, ctx) => {
-    if (d.medio === "transferencia" && !d.titular) {
+    if (d.medio !== "efectivo" && !d.titular) {
       ctx.addIssue({ code: "custom", message: "Poné a nombre de quién está la cuenta que transfirió" });
     }
   });
@@ -84,7 +85,7 @@ export async function registrarIngreso(formData: FormData): Promise<ActionResult
   }
 
   const archivo = formData.get("comprobante");
-  const foto = d.medio === "transferencia" && archivo instanceof File && archivo.size > 0 ? archivo : null;
+  const foto = d.medio !== "efectivo" && archivo instanceof File && archivo.size > 0 ? archivo : null;
   if (foto && !MIME_PERMITIDOS.includes(foto.type)) {
     return fallo("La foto del comprobante tiene que ser JPG, PNG, WEBP o PDF.");
   }
@@ -105,9 +106,10 @@ export async function registrarIngreso(formData: FormData): Promise<ActionResult
   const { data, error } = await supabase.rpc("registrar_ingreso", {
     p_concepto: d.conceptoId,
     p_monto: d.monto,
-    p_medio: d.medio,
+    p_medio: d.medio === "efectivo" ? "efectivo" : "transferencia",
+    p_mercadopago: d.medio === "mercadopago",
     p_detalle: d.detalle || undefined,
-    p_titular: d.medio === "transferencia" ? d.titular : undefined,
+    p_titular: d.medio !== "efectivo" ? d.titular : undefined,
     p_comprobante: ruta ?? undefined,
     p_ref: d.ref,
     ...(dia ? { p_fecha: dia } : {}),

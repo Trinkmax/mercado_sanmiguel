@@ -39,7 +39,7 @@ function Dato({
 }
 
 /**
- * La plata de la cooperativa hoy (J2): PESOS (efectivo y banco, con lo que sigue
+ * La plata de la cooperativa hoy (J2): PESOS (efectivo, banco y Mercado Pago, con lo que sigue
  * en cajas sin validar), DÓLARES (en US$, nunca sumados a los pesos) y CHEQUES.
  * Una cuenta sin saldo inicial lo avisa en lugar de mostrar su número como real.
  */
@@ -52,7 +52,7 @@ export function FlujoFondos({ flujo, sinSaldo }: { flujo: Flujo; sinSaldo: SinSa
       >
         <div>
           <h2 className="font-display text-lg font-bold tracking-tight">Plata de la cooperativa hoy</h2>
-          <p className="text-sm opacity-85">Efectivo + banco + cheques, en pesos</p>
+          <p className="text-sm opacity-85">Efectivo + banco + Mercado Pago + cheques, en pesos</p>
         </div>
         <Money monto={flujo.total_pesos} className="text-3xl font-bold" />
       </div>
@@ -60,7 +60,7 @@ export function FlujoFondos({ flujo, sinSaldo }: { flujo: Flujo; sinSaldo: SinSa
       <div className="grid divide-y lg:grid-cols-[1.3fr_1fr_1fr] lg:divide-x lg:divide-y-0">
         <div className="space-y-4 px-5 py-5 sm:px-6">
           <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">Pesos</p>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] gap-4">
             <Dato
               label="Efectivo"
               sinSaldo={sinSaldo.ARS.efectivo}
@@ -81,12 +81,16 @@ export function FlujoFondos({ flujo, sinSaldo }: { flujo: Flujo; sinSaldo: SinSa
             <Dato label="Banco" sinSaldo={sinSaldo.ARS.banco}>
               <Money monto={flujo.pesos.banco} className="text-2xl font-bold" />
             </Dato>
+            {/* 0073: la cuenta de Mercado Pago, aparte del banco. */}
+            <Dato label="Mercado Pago" sinSaldo={sinSaldo.ARS.mercadopago}>
+              <Money monto={flujo.pesos.mercadopago} className="text-2xl font-bold" />
+            </Dato>
           </div>
         </div>
 
         <div className="space-y-4 px-5 py-5 sm:px-6">
           <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">Dólares</p>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] gap-4">
             <Dato label="Efectivo" sinSaldo={sinSaldo.USD.efectivo}>
               <MontoMoneda monto={flujo.dolares.efectivo} moneda="USD" className="text-2xl font-bold" />
             </Dato>

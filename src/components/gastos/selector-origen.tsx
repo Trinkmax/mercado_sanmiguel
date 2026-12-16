@@ -114,6 +114,8 @@ export function origenInicial({
 export type InicioCuentas = {
   efectivo: string | null;
   banco: string | null;
+  /** Cuenta de Mercado Pago (0073). */
+  mercadopago?: string | null;
   /** Lo mismo para las cuentas en dólares (0072). */
   usd?: { efectivo: string | null; banco: string | null };
 };
@@ -142,7 +144,9 @@ export function textoBotonPago(
   if (v.origen === "caja" && v.caja) {
     return `Pagar ${formatARS(pesos)} con la caja ${delDia(v.caja.fecha, hoy)}`;
   }
-  return `Pagar ${formatARS(pesos)} desde Tesorería (${v.medio === "efectivo" ? "efectivo" : "banco"})`;
+  return `Pagar ${formatARS(pesos)} desde Tesorería (${
+    v.medio === "efectivo" ? "efectivo" : v.medio === "mercadopago" ? "Mercado Pago" : "banco"
+  })`;
 }
 
 /**
@@ -191,8 +195,17 @@ export function SelectorOrigen({
   // 03/11: el pago no se descontó. Se avisa antes de pagar.
   const inicios = conDolares ? inicioCuentas?.usd : inicioCuentas;
   const inicioCuenta =
-    valor.origen === "tesoreria" ? (valor.medio === "efectivo" ? inicios?.efectivo : inicios?.banco) ?? null : null;
-  const nombreCuenta = `${valor.medio === "efectivo" ? "del efectivo" : "del banco"}${conDolares ? " en dólares" : ""}`;
+    valor.origen !== "tesoreria"
+      ? null
+      : valor.medio === "efectivo"
+        ? (inicios?.efectivo ?? null)
+        : valor.medio === "mercadopago"
+          ? (inicioCuentas?.mercadopago ?? null)
+          : (inicios?.banco ?? null);
+  const nombreCuenta =
+    valor.medio === "mercadopago"
+      ? "de Mercado Pago"
+      : `${valor.medio === "efectivo" ? "del efectivo" : "del banco"}${conDolares ? " en dólares" : ""}`;
   const antesDelSaldo = inicioCuenta !== null && /^\d{4}-\d{2}-\d{2}$/.test(valor.fecha) && valor.fecha < inicioCuenta;
 
   const bloqueFecha = (
@@ -372,7 +385,7 @@ export function SelectorOrigen({
               >
                 <Landmark className="size-7 text-primary" strokeWidth={1.9} />
                 <span className="text-base font-semibold">Tesorería</span>
-                <span className="text-sm text-muted-foreground">Por banco (transferencia) o efectivo</span>
+                <span className="text-sm text-muted-foreground">Efectivo, banco o Mercado Pago</span>
               </button>
             </div>
           </fieldset>
@@ -455,8 +468,9 @@ export function SelectorOrigen({
           ) : (
             <div className="space-y-5">
               <div className="space-y-2">
-                <p className="text-base font-medium">¿En efectivo o por banco?</p>
-                <div className="grid grid-cols-2 gap-2">
+                <p className="text-base font-medium">¿De qué cuenta sale?</p>
+                {/* 0073: Mercado Pago es una cuenta más de Tesorería, como el banco (solo pesos). */}
+                <div className="grid grid-cols-3 gap-2">
                   <Chip
                     activo={valor.medio === "efectivo"}
                     onClick={() => onCambiar({ ...valor, medio: "efectivo" })}
@@ -469,13 +483,21 @@ export function SelectorOrigen({
                     onClick={() => onCambiar({ ...valor, medio: "transferencia" })}
                     className="text-center"
                   >
-                    Banco (transferencia)
+                    Banco
+                  </Chip>
+                  <Chip
+                    activo={valor.medio === "mercadopago"}
+                    onClick={() => onCambiar({ ...valor, medio: "mercadopago" })}
+                    className="text-center"
+                  >
+                    Mercado Pago
                   </Chip>
                 </div>
-                {valor.medio === "transferencia" ? (
+                {valor.medio !== "efectivo" ? (
                   <p className="flex items-start gap-2 text-sm text-muted-foreground">
                     <Landmark className="mt-0.5 size-4 shrink-0" strokeWidth={1.9} />
-                    Aparece en la caja de ese día, en «Transferencias», para que Tesorería lo chequee con el banco.
+                    Aparece en la caja de ese día, en «Transferencias», para que Tesorería lo chequee con{" "}
+                    {valor.medio === "mercadopago" ? "el resumen de Mercado Pago" : "el banco"}.
                   </p>
                 ) : null}
               </div>

@@ -40,7 +40,7 @@ export const metadata = { title: "Gastos" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const COLUMNAS_GASTO =
-  "id, descripcion, tipo, automatico, monto, estado, vencimiento, periodo, fecha_pago, medio_pago, pagado_desde, pagado_por, pagado_en, factura_path, comprobante_validado, notas, pago_revertido_por, pago_revertido_en, pago_revertido_motivo, moneda, monto_usd, cotizacion, cotizacion_tipo, pago_en_dolares, rubro:rubros_gasto(codigo, nombre), caja:cajas(fecha)";
+  "id, descripcion, tipo, automatico, monto, estado, vencimiento, periodo, fecha_pago, medio_pago, pagado_desde, pagado_por, pagado_en, factura_path, comprobante_validado, notas, pago_revertido_por, pago_revertido_en, pago_revertido_motivo, moneda, monto_usd, cotizacion, cotizacion_tipo, pago_en_dolares, mercadopago, rubro:rubros_gasto(codigo, nombre), caja:cajas(fecha)";
 
 function GrupoGastos({
   titulo,
@@ -130,7 +130,7 @@ export default async function GastosPage({
           .gte("pagado_en", inicioDiaCaja(hoy))
           .limit(100)
       : null,
-    supabase.from("saldos_iniciales").select("medio, moneda, fecha"),
+    supabase.from("saldos_iniciales").select("medio, moneda, fecha, mercadopago"),
     veDolares ? supabase.rpc("flujo_caja") : Promise.resolve({ data: null }),
   ]);
 
@@ -219,6 +219,7 @@ export default async function GastosPage({
       cotizacionTipo: g.cotizacion_tipo,
       pagoEnDolares: g.pago_en_dolares,
     },
+    mercadopago: g.mercadopago,
   });
   const filas: GastoFila[] = gastos.map((g) => aFila(g));
   const filasAnteriores: GastoFila[] = deMesesAnteriores.map((g) => aFila(g, true));
@@ -317,11 +318,13 @@ export default async function GastosPage({
     .join("&");
 
   // Día en que arranca cada cuenta de Tesorería: un pago de antes no la baja (se avisa al pagar).
-  const saldoDesde = (medio: string, moneda: string) =>
-    (saldosRes.data ?? []).find((s) => s.medio === medio && s.moneda === moneda)?.fecha ?? null;
+  const saldoDesde = (medio: string, moneda: string, mercadopago = false) =>
+    (saldosRes.data ?? []).find((s) => s.medio === medio && s.moneda === moneda && s.mercadopago === mercadopago)
+      ?.fecha ?? null;
   const inicioCuentas: InicioCuentas = {
     efectivo: saldoDesde("efectivo", "ARS"),
     banco: saldoDesde("transferencia", "ARS"),
+    mercadopago: saldoDesde("transferencia", "ARS", true),
     usd: { efectivo: saldoDesde("efectivo", "USD"), banco: saldoDesde("transferencia", "USD") },
   };
   const dolaresFlujo = (flujoRes.data as { dolares?: { efectivo?: unknown; banco?: unknown } } | null)?.dolares;

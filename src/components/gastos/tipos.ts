@@ -18,7 +18,8 @@ export type OrigenPago = {
   origen: "caja" | "tesoreria";
   /** Caja elegida (solo si origen = caja). */
   caja: CajaElegible | null;
-  medio: "efectivo" | "transferencia";
+  /** «mercadopago» (0073): transferencia desde la cuenta de Mercado Pago de Tesorería (pesos). */
+  medio: "efectivo" | "transferencia" | "mercadopago";
   /** Fecha del pago desde Tesorería ("YYYY-MM-DD", no futura). */
   fecha: string;
   /** 0072: con qué se paga. Los dólares salen solo de Tesorería (efectivo o banco en US$). */
@@ -113,5 +114,6 @@ export function etiquetaGasto(descripcion: string | null | undefined, rubroNombr
 export const LABEL_MEDIO_GASTO: Record<string, string> = {
   efectivo: "Efectivo",
   transferencia: "Banco",
+  mercadopago: "Mercado Pago",
   cheque: "Cheque",
 };

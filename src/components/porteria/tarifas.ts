@@ -7,6 +7,7 @@ import {
   Banknote,
   Caravan,
   Container,
+  Landmark,
   Smartphone,
   SquareParking,
   Truck,
@@ -18,7 +19,8 @@ import { formatARS } from "@/lib/format";
 export type UnidadTarifa = "vehiculo" | "dia";
 export type IconoTarifa = "camioneta" | "camion" | "balancin" | "equipo" | "estadia";
 export type DestinoCanon = "puesto" | "verdulero" | "ambulante";
-export type MedioCanon = "efectivo" | "transferencia";
+/** 0073: «mercadopago» = transferencia a la cuenta de Mercado Pago. */
+export type MedioCanon = "efectivo" | "transferencia" | "mercadopago";
 
 export type TarifaTransporte = {
   id: string;
@@ -83,12 +85,14 @@ export const DESTINOS: DestinoCanon[] = ["puesto", "verdulero", "ambulante"];
 
 export const MEDIOS_CANON: { valor: MedioCanon; label: string; Icono: LucideIcon }[] = [
   { valor: "efectivo", label: "Efectivo", Icono: Banknote },
-  { valor: "transferencia", label: "Transferencia", Icono: Smartphone },
+  { valor: "transferencia", label: "Transferencia", Icono: Landmark },
+  { valor: "mercadopago", label: "Mercado Pago", Icono: Smartphone },
 ];
 
 export const LABEL_MEDIO_CANON: Record<MedioCanon, string> = {
   efectivo: "Efectivo",
   transferencia: "Transferencia",
+  mercadopago: "Mercado Pago",
 };
 
 function esIcono(v: string): v is IconoTarifa {
@@ -159,7 +163,7 @@ export function formatPatente(v: string | null | undefined): string {
 
 /** Columnas de canon_camiones que arman un CanonEntrada (para `.select(SELECT_CANON_ENTRADA)`). */
 export const SELECT_CANON_ENTRADA =
-  "id, numero, creado_en, creado_por, tarifa_nombre, unidad, cantidad, precio_unitario, monto, medio, patente, destino, destino_detalle, anulado, motivo_anulacion";
+  "id, numero, creado_en, creado_por, tarifa_nombre, unidad, cantidad, precio_unitario, monto, medio, mercadopago, patente, destino, destino_detalle, anulado, motivo_anulacion";
 
 type FilaCanon = {
   id: string;
@@ -172,6 +176,7 @@ type FilaCanon = {
   precio_unitario: number | null;
   monto: number;
   medio: string;
+  mercadopago?: boolean;
   patente: string | null;
   destino: string | null;
   destino_detalle: string | null;
@@ -192,7 +197,7 @@ export function aCanonEntrada(f: FilaCanon, nombres?: Map<string, string>): Cano
     cantidad: Number(f.cantidad),
     precio_unitario: f.precio_unitario === null ? null : Number(f.precio_unitario),
     monto: Number(f.monto),
-    medio: f.medio === "transferencia" ? "transferencia" : "efectivo",
+    medio: f.medio === "transferencia" ? (f.mercadopago ? "mercadopago" : "transferencia") : "efectivo",
     patente: f.patente,
     destino:
       f.destino === "puesto" || f.destino === "verdulero" || f.destino === "ambulante" ? f.destino : null,

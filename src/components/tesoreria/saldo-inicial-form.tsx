@@ -44,7 +44,10 @@ export function SaldoInicialForm({
   notas,
   fechaSugerida = null,
   alGuardar,
+  mercadopago = false,
 }: {
+  /** 0073: la cuenta de Mercado Pago (medio transferencia, pesos). */
+  mercadopago?: boolean;
   medio: MedioSaldo;
   moneda: Moneda;
   monto: number | null;
@@ -65,8 +68,10 @@ export function SaldoInicialForm({
   const [pendiente, startTransition] = useTransition();
 
   const montoNumero = parseMonto(montoStr);
-  const nombre = NOMBRE[`${medio}-${moneda}`] ?? "Saldo";
-  const idBase = `saldo-${medio}-${moneda}`;
+  const nombre = mercadopago ? "Pesos en Mercado Pago" : (NOMBRE[`${medio}-${moneda}`] ?? "Saldo");
+  const idBase = `saldo-${medio}-${moneda}${mercadopago ? "-mp" : ""}`;
+  // «Pesos en Mercado Pago» → «pesos en Mercado Pago» (el nombre propio queda con mayúscula).
+  const enFrase = nombre.charAt(0).toLowerCase() + nombre.slice(1);
   const esCorreccion = monto !== null && fecha !== null;
   const cambiaPlata =
     esCorreccion && (Math.abs(montoNumero - (monto ?? 0)) >= 0.005 || fechaStr !== fecha);
@@ -88,7 +93,8 @@ export function SaldoInicialForm({
           montoNumero,
           fechaStr,
           notasStr.trim() || undefined,
-          cambiaPlata ? motivo.trim() : undefined
+          cambiaPlata ? motivo.trim() : undefined,
+          mercadopago
         )
       );
       if (!res.ok) {
@@ -97,8 +103,8 @@ export function SaldoInicialForm({
       }
       toast.success(
         res.data.corregido
-          ? `Corregiste ${nombre.toLowerCase()}: ahora ${formatMoneda(montoNumero, moneda)}.`
-          : `Guardaste ${nombre.toLowerCase()}: ${formatMoneda(montoNumero, moneda)}.`
+          ? `Corregiste ${enFrase}: ahora ${formatMoneda(montoNumero, moneda)}.`
+          : `Guardaste ${enFrase}: ${formatMoneda(montoNumero, moneda)}.`
       );
       setMotivo("");
       alGuardar?.();
@@ -227,8 +233,8 @@ export function SaldoInicialForm({
         {sinCambios
           ? "Cambiá el monto, el día o la nota"
           : cambiaPlata
-            ? `Corregir ${nombre.toLowerCase()}`
-            : `Guardar ${nombre.toLowerCase()}`}
+            ? `Corregir ${enFrase}`
+            : `Guardar ${enFrase}`}
       </Button>
     </div>
   );

@@ -382,7 +382,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
     supabase
       .from("pagos")
       .select(
-        "id, numero, lote_id, linea, fecha, medio, monto, recibido_por, anulado, motivo_anulacion, titular_transferencia, imputaciones(monto), caja:cajas(tipo, estado, fecha, reapertura_solicitada_en)"
+        "id, numero, lote_id, linea, fecha, medio, mercadopago, monto, recibido_por, anulado, motivo_anulacion, titular_transferencia, imputaciones(monto), caja:cajas(tipo, estado, fecha, reapertura_solicitada_en)"
       )
       .eq("cliente_id", id)
       .order("fecha", { ascending: false })
@@ -1228,6 +1228,7 @@ export default async function FichaClientePage({ params, searchParams }: Props) 
               anulado: p.anulado,
               motivo_anulacion: p.motivo_anulacion,
               titular_transferencia: p.titular_transferencia,
+              mercadopago: p.mercadopago,
               imputado: (p.imputaciones ?? []).reduce((acc, i) => acc + Number(i.monto), 0),
               caja: p.caja,
             }))}

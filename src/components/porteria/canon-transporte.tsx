@@ -225,7 +225,7 @@ export function CanonTransporte({
               <p id="como-paga" className="text-base font-medium">
                 ¿Cómo paga?
               </p>
-              <div role="radiogroup" aria-labelledby="como-paga" className="grid grid-cols-2 gap-2">
+              <div role="radiogroup" aria-labelledby="como-paga" className="grid grid-cols-3 gap-2">
                 {MEDIOS_CANON.map(({ valor, label, Icono }) => {
                   const activo = medio === valor;
                   return (
@@ -239,7 +239,8 @@ export function CanonTransporte({
                         setError(null);
                       }}
                       className={cn(
-                        "flex h-14 items-center justify-center gap-2 rounded-lg border-2 px-3 text-base font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/40",
+                        // Tres opciones (0073): en angosto, el ícono arriba del nombre.
+                        "flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg border-2 px-2 py-1.5 text-center text-sm leading-tight font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/40 lg:flex-row lg:gap-2 lg:text-base",
                         activo
                           ? "border-primary bg-primary text-primary-foreground"
                           : "border-border bg-card text-foreground hover:bg-muted/50"

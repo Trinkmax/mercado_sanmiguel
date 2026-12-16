@@ -4,7 +4,8 @@ import type { Moneda } from "@/lib/format";
 
 /** Forma de `flujo_caja()` (contrato §4.9). */
 export type Flujo = {
-  pesos: { efectivo: number; efectivo_en_cajas: number; banco: number; total: number };
+  /** mercadopago (0073): la cuenta de Mercado Pago, aparte del banco; suma en el total. */
+  pesos: { efectivo: number; efectivo_en_cajas: number; banco: number; mercadopago: number; total: number };
   dolares: { efectivo: number; banco: number; total: number };
   cheques: { por_cobrar: number; listos: number; depositados: number; total: number };
   total_pesos: number;
@@ -30,6 +31,7 @@ export function normalizarFlujo(raw: unknown): Flujo {
   const cheques = obj(r.cheques);
   const efectivo = n(pesos.efectivo ?? r.efectivo);
   const banco = n(pesos.banco ?? r.banco);
+  const mercadopago = n(pesos.mercadopago);
   const porCobrar = n(cheques.por_cobrar ?? r.cheques_en_cartera);
   const depositados = n(cheques.depositados);
   return {
@@ -37,7 +39,8 @@ export function normalizarFlujo(raw: unknown): Flujo {
       efectivo,
       efectivo_en_cajas: n(pesos.efectivo_en_cajas),
       banco,
-      total: n(pesos.total ?? efectivo + banco),
+      mercadopago,
+      total: n(pesos.total ?? efectivo + banco + mercadopago),
     },
     dolares: {
       efectivo: n(dolares.efectivo),
@@ -62,9 +65,11 @@ export type TipoMovimiento =
   | "debito_fiscal"
   | "ajuste"
   | "ingreso"
-  | "egreso";
+  | "egreso"
+  | "transferencia";
 
-export type Cuenta = "efectivo" | "banco";
+/** 0073: Mercado Pago es una cuenta más (solo pesos). */
+export type Cuenta = "efectivo" | "banco" | "mercadopago";
 
 export const LABEL_TIPO_MOVIMIENTO: Record<TipoMovimiento, string> = {
   deposito: "Depósito",
@@ -75,6 +80,7 @@ export const LABEL_TIPO_MOVIMIENTO: Record<TipoMovimiento, string> = {
   ajuste: "Ajuste",
   ingreso: "Ingreso",
   egreso: "Egreso",
+  transferencia: "Transferencia entre cuentas",
 };
 
 /** Descripción por defecto cuando no se escribió ninguna. */
@@ -87,9 +93,14 @@ export const DESCRIPCION_TIPO: Record<TipoMovimiento, string> = {
   ajuste: "Ajuste de saldo",
   ingreso: "Ingreso",
   egreso: "Egreso",
+  transferencia: "Transferencia entre el banco y Mercado Pago",
 };
 
-export const LABEL_CUENTA: Record<Cuenta, string> = { efectivo: "Efectivo", banco: "Banco" };
+export const LABEL_CUENTA: Record<Cuenta, string> = {
+  efectivo: "Efectivo",
+  banco: "Banco",
+  mercadopago: "Mercado Pago",
+};
 
 /**
  * Pie de los diálogos largos (Tesorería y Cheques): queda pegado abajo mientras se
@@ -129,7 +140,7 @@ export type Movimiento = {
 /**
  * Efecto de un movimiento en cada cuenta (misma regla que flujo_caja):
  * ajuste (con signo) e ingreso suman; comisión, impuesto, débito fiscal y egreso
- * restan; depósito / extracción pasan plata de una cuenta a la otra.
+ * restan; depósito / extracción / transferencia pasan plata de una cuenta a la otra.
  */
 export function efectoMovimiento(m: {
   tipo: TipoMovimiento;
@@ -137,10 +148,10 @@ export function efectoMovimiento(m: {
   cuenta: Cuenta;
   cuentaDestino: Cuenta | null;
 }): Record<Cuenta, number> {
-  const e: Record<Cuenta, number> = { efectivo: 0, banco: 0 };
+  const e: Record<Cuenta, number> = { efectivo: 0, banco: 0, mercadopago: 0 };
   if (m.tipo === "ajuste" || m.tipo === "ingreso") e[m.cuenta] += m.monto;
   else e[m.cuenta] -= m.monto;
-  if ((m.tipo === "deposito" || m.tipo === "extraccion") && m.cuentaDestino) {
+  if ((m.tipo === "deposito" || m.tipo === "extraccion" || m.tipo === "transferencia") && m.cuentaDestino) {
     e[m.cuentaDestino] += m.monto;
   }
   return e;

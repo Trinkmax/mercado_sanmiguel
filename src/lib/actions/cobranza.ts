@@ -96,6 +96,8 @@ const lineaTransferencia = z.object({
       .trim()
       .min(1, "Poné a nombre de quién está la cuenta que transfirió")
       .max(120, "El nombre del titular es demasiado largo"),
+    /** 0073: a la cuenta de Mercado Pago (sin esto, al banco). */
+    cuenta: z.enum(["banco", "mercadopago"]).optional(),
   }),
 });
 
@@ -307,6 +309,7 @@ function lineaParaRpc(l: LineaValida, rutas: Map<string, string>): Json {
       transferencia: {
         titular: l.transferencia.titular,
         comprobante_path: rutas.get(l.id) ?? null,
+        ...(l.transferencia.cuenta === "mercadopago" ? { cuenta: "mercadopago" } : {}),
       },
     };
   }

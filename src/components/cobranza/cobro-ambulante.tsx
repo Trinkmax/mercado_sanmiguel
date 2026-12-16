@@ -52,7 +52,8 @@ import {
 } from "@/components/cobranza/tipos";
 import { llamarAccion } from "@/lib/llamar-accion";
 
-type Medio = "efectivo" | "transferencia";
+/** 0073: Mercado Pago es una transferencia a la cuenta de Mercado Pago. */
+type Medio = "efectivo" | "transferencia" | "mercadopago";
 
 /** Tope del precio por día (el mismo que pone la base en cobrar_diario). */
 const MAX_PRECIO_DIA = 10_000_000;
@@ -142,7 +143,7 @@ export function CobroAmbulante({
   const total = Math.round(dias * precio * 100) / 100;
   const parteTransferencia = mixto ? redondear2(parseMonto(montoTransferencia)) : 0;
   const parteEfectivo = mixto ? redondear2(total - parteTransferencia) : 0;
-  const pideTransferencia = mixto || medio === "transferencia";
+  const pideTransferencia = mixto || medio !== "efectivo";
 
   // Días ya pagados (de los rangos vigentes) y los elegidos.
   const diasPagados = useMemo(() => {
@@ -203,11 +204,14 @@ export function CobroAmbulante({
       id,
       medio: "transferencia" as const,
       monto,
-      transferencia: { titular: titular.trim() },
+      transferencia: {
+        titular: titular.trim(),
+        ...(medio === "mercadopago" ? { cuenta: "mercadopago" as const } : {}),
+      },
     });
     if (!mixto) {
       return [
-        medio === "transferencia"
+        medio !== "efectivo"
           ? transferencia(total, "l1")
           : { id: "l1", medio: "efectivo" as const, monto: total },
       ];
@@ -536,10 +540,10 @@ export function CobroAmbulante({
         <div className="space-y-2" data-tour="cobranza-medio">
           <Label className="text-base font-medium">¿Cómo te paga?</Label>
           <SelectorMedio
-            medios={["efectivo", "transferencia"]}
+            medios={["efectivo", "transferencia", "mercadopago"]}
             valor={medio}
             onCambio={(m) => {
-              setMedio(m === "transferencia" ? "transferencia" : "efectivo");
+              setMedio(m === "transferencia" || m === "mercadopago" ? m : "efectivo");
               setErrorRpc(null);
             }}
           />

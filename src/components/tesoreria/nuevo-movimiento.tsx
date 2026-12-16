@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
+  ArrowLeftRight,
   ArrowRight,
   Banknote,
   CircleMinus,
@@ -30,6 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import {
   DESCRIPCION_TIPO,
+  LABEL_CUENTA,
   LABEL_TIPO_MOVIMIENTO,
   PIE_DIALOGO_FIJO,
   efectoMovimiento,
@@ -43,15 +45,29 @@ import { llamarAccion } from "@/lib/llamar-accion";
 /** Saldos actuales por moneda (para la vista previa "antes → después"). */
 export type SaldosCuentas = Record<Moneda, Record<Cuenta, number>>;
 
-type Accion = "deposito" | "extraccion" | "banco" | "ajuste" | "ingreso" | "egreso";
+type Accion = "deposito" | "extraccion" | "transferencia" | "banco" | "ajuste" | "ingreso" | "egreso";
 
 const ACCIONES: { valor: Accion; titulo: string; ayuda: string; icono: LucideIcon }[] = [
-  { valor: "deposito", titulo: "Deposité efectivo en el banco", ayuda: "Sale del efectivo y entra al banco", icono: Landmark },
-  { valor: "extraccion", titulo: "Saqué plata del banco", ayuda: "Sale del banco y entra al efectivo", icono: Banknote },
+  { valor: "deposito", titulo: "Deposité efectivo en el banco", ayuda: "Sale del efectivo y entra al banco o a Mercado Pago", icono: Landmark },
+  { valor: "extraccion", titulo: "Saqué plata del banco", ayuda: "Sale del banco o de Mercado Pago y entra al efectivo", icono: Banknote },
   { valor: "banco", titulo: "Comisión o impuesto", ayuda: "Lo que descuenta el banco", icono: Percent },
   { valor: "ajuste", titulo: "Ajuste", ayuda: "Corregir un saldo que no da", icono: Scale },
   { valor: "ingreso", titulo: "Ingreso", ayuda: "Entró plata que no es un cobro", icono: CirclePlus },
   { valor: "egreso", titulo: "Egreso", ayuda: "Salió plata que no es un gasto", icono: CircleMinus },
+  // 0073: Mercado Pago es una cuenta más de Tesorería.
+  {
+    valor: "transferencia",
+    titulo: "Pasé plata entre el banco y Mercado Pago",
+    ayuda: "Del banco a Mercado Pago o al revés",
+    icono: ArrowLeftRight,
+  },
+];
+
+/** Cuentas en pantalla: Mercado Pago solo en pesos. */
+const CUENTAS_MOV: { valor: Cuenta; label: string }[] = [
+  { valor: "efectivo", label: "Efectivo" },
+  { valor: "banco", label: "Banco" },
+  { valor: "mercadopago", label: "Mercado Pago" },
 ];
 
 const SUBTIPOS_BANCO: { valor: TipoMovimiento; label: string }[] = [
@@ -67,6 +83,14 @@ function tipoDeAccion(a: Accion, sub: TipoMovimiento): TipoMovimiento {
 
 function cuentaInicial(a: Accion): Cuenta {
   return a === "ingreso" || a === "egreso" ? "efectivo" : "banco";
+}
+
+/** Cuenta destino: depósito (banco o Mercado Pago), extracción (efectivo), transferencia (la otra). */
+function destinoDe(tipo: TipoMovimiento | null, cuenta: Cuenta, destinoDeposito: "banco" | "mercadopago"): Cuenta | null {
+  if (tipo === "deposito") return destinoDeposito;
+  if (tipo === "extraccion") return "efectivo";
+  if (tipo === "transferencia") return cuenta === "mercadopago" ? "banco" : "mercadopago";
+  return null;
 }
 
 function restarDia(fecha: string): string {
@@ -119,6 +143,8 @@ export function AccionesRapidas({
   const [sub, setSub] = useState<TipoMovimiento>("comision");
   const [moneda, setMoneda] = useState<Moneda>("ARS");
   const [cuenta, setCuenta] = useState<Cuenta>("banco");
+  /** Depósito: en el banco o en Mercado Pago (0073). */
+  const [destinoDeposito, setDestinoDeposito] = useState<"banco" | "mercadopago">("banco");
   const [resta, setResta] = useState(true);
   const [monto, setMonto] = useState("");
   const [conComision, setConComision] = useState(false);
@@ -139,6 +165,7 @@ export function AccionesRapidas({
     setSub("comision");
     setMoneda("ARS");
     setCuenta(a ? cuentaInicial(a) : "banco");
+    setDestinoDeposito("banco");
     setResta(true);
     setMonto("");
     setConComision(false);
@@ -152,11 +179,20 @@ export function AccionesRapidas({
   const tipo = accion ? tipoDeAccion(accion, sub) : null;
   const montoNum = parseMonto(monto);
   const comisionNum = conComision ? parseMonto(comision) : 0;
-  const cuentaEfectiva: Cuenta = tipo === "deposito" ? "efectivo" : tipo === "extraccion" ? "banco" : cuenta;
-  const destino: Cuenta | null = tipo === "deposito" ? "banco" : tipo === "extraccion" ? "efectivo" : null;
+  // La transferencia entre cuentas es solo en pesos (Mercado Pago no tiene dólares).
+  const monedaEfectiva: Moneda = tipo === "transferencia" ? "ARS" : moneda;
+  const cuentaEfectiva: Cuenta =
+    tipo === "deposito"
+      ? "efectivo"
+      : tipo === "extraccion" || tipo === "transferencia"
+        ? cuenta === "mercadopago" ? "mercadopago" : "banco"
+        : cuenta === "mercadopago" && monedaEfectiva === "USD"
+          ? "banco"
+          : cuenta;
+  const destino: Cuenta | null = destinoDe(tipo, cuentaEfectiva, monedaEfectiva === "USD" ? "banco" : destinoDeposito);
 
   // Vista previa: cómo quedan efectivo y banco en la moneda elegida.
-  const antes = saldos[moneda];
+  const antes = saldos[monedaEfectiva];
   const despues = { ...antes };
   if (tipo && montoNum > 0) {
     const e = efectoMovimiento({
@@ -167,7 +203,9 @@ export function AccionesRapidas({
     });
     despues.efectivo += e.efectivo;
     despues.banco += e.banco;
-    if (tipo === "deposito" && comisionNum > 0) despues.banco -= comisionNum;
+    despues.mercadopago += e.mercadopago;
+    // La comisión del depósito sale de la cuenta donde se depositó.
+    if (tipo === "deposito" && comisionNum > 0 && destino) despues[destino] -= comisionNum;
   }
 
   const fechaValida = /^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha <= hoy;
@@ -185,8 +223,9 @@ export function AccionesRapidas({
     startTransition(async () => {
       const res = await llamarAccion(() => crearMovimiento({
         tipo,
-        moneda,
+        moneda: monedaEfectiva,
         cuenta: cuentaEfectiva,
+        destino: destino === "banco" || destino === "mercadopago" ? destino : undefined,
         monto: montoNum,
         resta: tipo === "ajuste" ? resta : undefined,
         fecha,
@@ -206,8 +245,8 @@ export function AccionesRapidas({
         return;
       }
       toast.success(
-        `Registraste ${LABEL_TIPO_MOVIMIENTO[tipo].toLowerCase()} de ${formatMoneda(montoNum, moneda)}` +
-          (res.data.filas > 1 ? ` y la comisión de ${formatMoneda(comisionNum, moneda)}.` : ".")
+        `Registraste ${LABEL_TIPO_MOVIMIENTO[tipo].toLowerCase()} de ${formatMoneda(montoNum, monedaEfectiva)}` +
+          (res.data.filas > 1 ? ` y la comisión de ${formatMoneda(comisionNum, monedaEfectiva)}.` : ".")
       );
     });
   }
@@ -222,7 +261,7 @@ export function AccionesRapidas({
 
   const textoBoton = !tipo
     ? "Elegí qué pasó"
-    : `Registrar ${LABEL_TIPO_MOVIMIENTO[tipo].toLowerCase()}${montoNum > 0 ? ` de ${formatMoneda(montoNum, moneda)}` : ""}`;
+    : `Registrar ${LABEL_TIPO_MOVIMIENTO[tipo].toLowerCase()}${montoNum > 0 ? ` de ${formatMoneda(montoNum, monedaEfectiva)}` : ""}`;
 
   return (
     <>
@@ -241,7 +280,8 @@ export function AccionesRapidas({
                 key={a.valor}
                 variant="outline"
                 onClick={() => abrir(a.valor)}
-                className="h-auto min-h-12 w-full justify-start gap-2 bg-card px-3 py-2 text-left text-base leading-snug font-medium whitespace-normal sm:px-4"
+                // 7 acciones (0073): la última ocupa su renglón entero, así ninguna queda sola y angosta.
+                className="h-auto min-h-12 w-full justify-start gap-2 bg-card px-3 py-2 text-left text-base leading-snug font-medium whitespace-normal last:col-span-2 sm:px-4 lg:last:col-span-3"
               >
                 <Icono className="size-5 text-primary" strokeWidth={1.9} />
                 {a.titulo}
@@ -309,6 +349,7 @@ export function AccionesRapidas({
                 </div>
               ) : null}
 
+              {accion !== "transferencia" ? (
               <div className="space-y-2">
                 <p className="text-base font-medium">¿En qué moneda?</p>
                 <div className="grid grid-cols-2 gap-2">
@@ -320,20 +361,77 @@ export function AccionesRapidas({
                   </Opcion>
                 </div>
               </div>
+              ) : null}
 
-              {accion !== "deposito" && accion !== "extraccion" ? (
+              {accion === "transferencia" ? (
                 <div className="space-y-2">
-                  <p className="text-base font-medium">¿En qué cuenta?</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Opcion activo={cuenta === "efectivo"} onClick={() => setCuenta("efectivo")}>
-                      Efectivo
+                  <p className="text-base font-medium">¿De dónde a dónde?</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Opcion
+                      activo={cuentaEfectiva === "banco"}
+                      onClick={() => setCuenta("banco")}
+                      className="inline-flex items-center justify-center gap-2"
+                    >
+                      Banco <ArrowRight className="size-4" strokeWidth={2} aria-hidden /> Mercado Pago
                     </Opcion>
-                    <Opcion activo={cuenta === "banco"} onClick={() => setCuenta("banco")}>
-                      Banco
+                    <Opcion
+                      activo={cuentaEfectiva === "mercadopago"}
+                      onClick={() => setCuenta("mercadopago")}
+                      className="inline-flex items-center justify-center gap-2"
+                    >
+                      Mercado Pago <ArrowRight className="size-4" strokeWidth={2} aria-hidden /> Banco
                     </Opcion>
                   </div>
                 </div>
-              ) : null}
+              ) : accion === "deposito" ? (
+                monedaEfectiva === "ARS" ? (
+                  <div className="space-y-2">
+                    <p className="text-base font-medium">¿Dónde lo depositaste?</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Opcion activo={destinoDeposito === "banco"} onClick={() => setDestinoDeposito("banco")}>
+                        Banco
+                      </Opcion>
+                      <Opcion
+                        activo={destinoDeposito === "mercadopago"}
+                        onClick={() => setDestinoDeposito("mercadopago")}
+                      >
+                        Mercado Pago
+                      </Opcion>
+                    </div>
+                  </div>
+                ) : null
+              ) : accion === "extraccion" ? (
+                monedaEfectiva === "ARS" ? (
+                  <div className="space-y-2">
+                    <p className="text-base font-medium">¿De qué cuenta la sacaste?</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Opcion activo={cuentaEfectiva === "banco"} onClick={() => setCuenta("banco")}>
+                        Banco
+                      </Opcion>
+                      <Opcion activo={cuentaEfectiva === "mercadopago"} onClick={() => setCuenta("mercadopago")}>
+                        Mercado Pago
+                      </Opcion>
+                    </div>
+                  </div>
+                ) : null
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-base font-medium">¿En qué cuenta?</p>
+                  {/* Mercado Pago es solo en pesos (0073). */}
+                  <div className={cn("grid gap-2", monedaEfectiva === "ARS" ? "grid-cols-3" : "grid-cols-2")}>
+                    {CUENTAS_MOV.filter((c) => monedaEfectiva === "ARS" || c.valor !== "mercadopago").map((c) => (
+                      <Opcion
+                        key={c.valor}
+                        activo={cuentaEfectiva === c.valor}
+                        onClick={() => setCuenta(c.valor)}
+                        className="px-2"
+                      >
+                        {c.label}
+                      </Opcion>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {accion === "ajuste" ? (
                 <div className="space-y-2">
@@ -366,13 +464,15 @@ export function AccionesRapidas({
                   className="h-13 text-xl font-semibold tabular"
                 />
                 <p className="min-h-5 text-base font-semibold tabular text-muted-foreground">
-                  {montoNum > 0 ? formatMoneda(montoNum, moneda) : "Los centavos van con coma: 1234,50"}
+                  {montoNum > 0 ? formatMoneda(montoNum, monedaEfectiva) : "Los centavos van con coma: 1234,50"}
                 </p>
               </div>
 
               {accion === "deposito" ? (
                 <div className="space-y-2 rounded-xl border p-3">
-                  <p className="text-base font-medium">¿El banco cobró comisión por el depósito?</p>
+                  <p className="text-base font-medium">
+                    ¿{destino === "mercadopago" ? "Mercado Pago" : "El banco"} cobró comisión por el depósito?
+                  </p>
                   <div className="grid grid-cols-2 gap-2">
                     <Opcion activo={!conComision} onClick={() => setConComision(false)}>
                       No
@@ -400,7 +500,7 @@ export function AccionesRapidas({
                       />
                       {comisionNum > 0 ? (
                         <p className="text-sm font-medium tabular text-muted-foreground">
-                          {formatMoneda(comisionNum, moneda)}
+                          {formatMoneda(comisionNum, monedaEfectiva)}
                         </p>
                       ) : null}
                       {comisionNum > 0 && montoNum > 0 && comisionNum >= montoNum ? (
@@ -447,7 +547,15 @@ export function AccionesRapidas({
                   id="mov-descripcion"
                   value={descripcion}
                   onChange={(e) => setDescripcion(e.target.value)}
-                  placeholder={tipo ? DESCRIPCION_TIPO[tipo] : ""}
+                  placeholder={
+                    tipo === "deposito" && destino === "mercadopago"
+                      ? "Depósito de efectivo en Mercado Pago"
+                      : tipo === "extraccion" && cuentaEfectiva === "mercadopago"
+                        ? "Extracción de Mercado Pago"
+                        : tipo
+                          ? DESCRIPCION_TIPO[tipo]
+                          : ""
+                  }
                   className="h-12 text-base"
                   maxLength={200}
                 />
@@ -457,14 +565,14 @@ export function AccionesRapidas({
                 <div className="rounded-xl bg-muted/60 px-4 py-3" aria-live="polite">
                   <p className="text-sm font-medium text-muted-foreground">Así quedan las cuentas</p>
                   <ul className="mt-1 space-y-1 text-base tabular">
-                    {(["efectivo", "banco"] as const).map((c) =>
+                    {(["efectivo", "banco", "mercadopago"] as const).map((c) =>
                       antes[c] !== despues[c] ? (
                         <li key={c} className="flex flex-wrap items-center gap-x-2">
-                          <span className="w-20 font-medium">{c === "efectivo" ? "Efectivo" : "Banco"}</span>
-                          <span className="text-muted-foreground">{formatMoneda(antes[c], moneda)}</span>
+                          <span className="w-28 font-medium">{LABEL_CUENTA[c]}</span>
+                          <span className="text-muted-foreground">{formatMoneda(antes[c], monedaEfectiva)}</span>
                           <ArrowRight className="size-4 text-muted-foreground" strokeWidth={2} />
                           <span className={cn("font-bold", despues[c] < antes[c] ? "text-pendiente" : "text-pagado")}>
-                            {formatMoneda(despues[c], moneda)}
+                            {formatMoneda(despues[c], monedaEfectiva)}
                           </span>
                         </li>
                       ) : null

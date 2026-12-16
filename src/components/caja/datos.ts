@@ -20,6 +20,8 @@ export type LineaCobro = {
   monto: number;
   anulado: boolean;
   titularTransferencia: string | null;
+  /** 0073: transferencia a la cuenta de Mercado Pago. */
+  mercadopago: boolean;
   cheque: {
     numero: string;
     cuit: string | null;
@@ -71,7 +73,8 @@ export type IngresoCaja = {
   concepto: string;
   detalle: string | null;
   monto: number;
-  medio: "efectivo" | "transferencia";
+  /** «mercadopago» (0073): transferencia a la cuenta de Mercado Pago. */
+  medio: "efectivo" | "transferencia" | "mercadopago";
   titular: string | null;
   anulado: boolean;
   motivoAnulacion: string | null;
@@ -256,7 +259,7 @@ async function armarDatos(
       ? supabase
           .from("pagos")
           .select(
-            "id, cliente_id, numero, lote_id, linea, monto, medio, fecha, anulado, motivo_anulacion, titular_transferencia, recibido_por, comprobante_path, conciliado, conciliado_por, conciliado_en, cliente:clientes(nombre, codigo, categoria), cheque:cheques(numero, cuit, recibido_de, fecha_cobro, estado, proveedor, entregado_en_cobro)"
+            "id, cliente_id, numero, lote_id, linea, monto, medio, mercadopago, fecha, anulado, motivo_anulacion, titular_transferencia, recibido_por, comprobante_path, conciliado, conciliado_por, conciliado_en, cliente:clientes(nombre, codigo, categoria), cheque:cheques(numero, cuit, recibido_de, fecha_cobro, estado, proveedor, entregado_en_cobro)"
           )
           .eq("caja_id", caja.id)
           .order("fecha", { ascending: true })
@@ -267,7 +270,7 @@ async function armarDatos(
       ? supabase
           .from("canon_camiones")
           .select(
-            "id, numero, creado_en, creado_por, tarifa_nombre, unidad, cantidad, precio_unitario, monto, medio, patente, destino, destino_detalle, anulado, motivo_anulacion, conciliado, conciliado_por, conciliado_en"
+            "id, numero, creado_en, creado_por, tarifa_nombre, unidad, cantidad, precio_unitario, monto, medio, mercadopago, patente, destino, destino_detalle, anulado, motivo_anulacion, conciliado, conciliado_por, conciliado_en"
           )
           .eq("caja_id", caja.id)
           .order("creado_en", { ascending: true })
@@ -363,7 +366,7 @@ async function armarDatos(
       ? supabase
           .from("ingresos_varios")
           .select(
-            "id, numero, creado_en, creado_por, concepto_nombre, detalle, monto, medio, titular_transferencia, comprobante_path, anulado, motivo_anulacion, conciliado, conciliado_por, conciliado_en"
+            "id, numero, creado_en, creado_por, concepto_nombre, detalle, monto, medio, mercadopago, titular_transferencia, comprobante_path, anulado, motivo_anulacion, conciliado, conciliado_por, conciliado_en"
           )
           .eq("caja_id", caja.id)
           .order("creado_en", { ascending: true })
@@ -460,6 +463,7 @@ async function armarDatos(
       monto: Number(p.monto),
       anulado: p.anulado,
       titularTransferencia: p.titular_transferencia,
+      mercadopago: p.mercadopago,
       cheque: p.cheque
         ? {
             numero: p.cheque.numero,
@@ -526,7 +530,7 @@ async function armarDatos(
     cantidad: Number(c.cantidad),
     precio_unitario: c.precio_unitario === null ? null : Number(c.precio_unitario),
     monto: Number(c.monto),
-    medio: c.medio === "transferencia" ? "transferencia" : "efectivo",
+    medio: c.medio === "transferencia" ? (c.mercadopago ? "mercadopago" : "transferencia") : "efectivo",
     patente: c.patente,
     destino:
       c.destino === "puesto" || c.destino === "verdulero" || c.destino === "ambulante" ? c.destino : null,
@@ -662,7 +666,7 @@ async function armarDatos(
     concepto: i.concepto_nombre,
     detalle: i.detalle,
     monto: Number(i.monto),
-    medio: i.medio === "transferencia" ? "transferencia" : "efectivo",
+    medio: i.medio === "transferencia" ? (i.mercadopago ? "mercadopago" : "transferencia") : "efectivo",
     titular: i.titular_transferencia,
     anulado: i.anulado,
     motivoAnulacion: i.motivo_anulacion,

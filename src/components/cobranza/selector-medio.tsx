@@ -4,8 +4,8 @@ import { cn } from "@/lib/utils";
 import { MEDIOS, type MedioPago } from "@/components/cobranza/tipos";
 
 /**
- * Chips grandes de medio de pago. El Jefe de Portería ve solo Efectivo y Transferencia
- * (G2): no existe el botón, no un botón deshabilitado.
+ * Chips grandes de medio de pago. El Jefe de Portería ve solo Efectivo, Transferencia y
+ * Mercado Pago (G2): no existe el botón, no un botón deshabilitado.
  */
 export function SelectorMedio({
   medios,
@@ -25,7 +25,10 @@ export function SelectorMedio({
     <div
       role="radiogroup"
       aria-label={etiqueta}
-      className={cn("grid gap-2", opciones.length === 2 ? "grid-cols-2" : "grid-cols-3")}
+      className={cn(
+        "grid gap-2",
+        opciones.length === 2 ? "grid-cols-2" : opciones.length === 3 ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"
+      )}
     >
       {opciones.map(({ valor: v, label, Icono }) => {
         const activo = valor === v;

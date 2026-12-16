@@ -31,6 +31,8 @@ type LineaRecibo = {
   anulado_en?: string | null;
   motivo_anulacion: string | null;
   titular_transferencia: string | null;
+  /** 0073: transferencia a la cuenta de Mercado Pago (puede faltar con la base vieja). */
+  mercadopago?: boolean;
   tiene_comprobante: boolean;
   comprobante_path: string | null;
   cheque: {
@@ -121,7 +123,7 @@ function textoLinea(l: LineaRecibo, esSocio: boolean): { titulo: string; detalle
       l.titular_transferencia ? `de ${l.titular_transferencia}` : null,
       l.tiene_comprobante ? "comprobante adjunto" : null,
     ].filter((p): p is string => Boolean(p));
-    return { titulo: "Transferencia", detalle: partes };
+    return { titulo: l.mercadopago ? "Mercado Pago" : "Transferencia", detalle: partes };
   }
   const c = l.cheque;
   if (!c) return { titulo: "Cheque", detalle: [] };

@@ -32,7 +32,8 @@ const SEGUNDOS_SELLO = 4;
 
 export type ConceptoIngreso = { id: string; codigo: string; nombre: string };
 
-type Medio = "efectivo" | "transferencia";
+/** 0073: Mercado Pago es una transferencia a la cuenta de Mercado Pago. */
+type Medio = "efectivo" | "transferencia" | "mercadopago";
 
 /**
  * Cobro sin cliente (0053): "Venta de vacíos y tarimas" y cualquier otro concepto de ingreso
@@ -75,7 +76,7 @@ export function CobroIngreso({
   const concepto = conceptos.find((c) => c.id === conceptoId) ?? null;
   const monto = parseMonto(montoTexto);
   const faltaMonto = !(monto > 0);
-  const faltaTitular = medio === "transferencia" && !titular.trim();
+  const faltaTitular = medio !== "efectivo" && !titular.trim();
   const motivoBloqueo = bloqueo
     ? null
     : !concepto
@@ -141,13 +142,13 @@ export function CobroIngreso({
         conceptoId: concepto.id,
         monto,
         medio,
-        titular: medio === "transferencia" ? titular.trim() : undefined,
+        titular: medio !== "efectivo" ? titular.trim() : undefined,
         detalle: detalle.trim() || undefined,
         ref: refIntento.current,
         fechaCaja,
       })
     );
-    if (medio === "transferencia" && comprobante) fd.set("comprobante", comprobante, comprobante.name);
+    if (medio !== "efectivo" && comprobante) fd.set("comprobante", comprobante, comprobante.name);
 
     startTransition(async () => {
       const res = await llamarAccion(() => registrarIngreso(fd));
@@ -301,17 +302,17 @@ export function CobroIngreso({
           <div className="space-y-2" data-tour="ingreso-medio">
             <p className="text-base font-medium">¿Cómo te paga?</p>
             <SelectorMedio
-              medios={["efectivo", "transferencia"]}
+              medios={["efectivo", "transferencia", "mercadopago"]}
               valor={medio}
               onCambio={(m) => {
-                setMedio(m === "transferencia" ? "transferencia" : "efectivo");
+                setMedio(m === "transferencia" || m === "mercadopago" ? m : "efectivo");
                 tocar();
               }}
               etiqueta="¿Cómo te paga?"
             />
           </div>
 
-          {medio === "transferencia" ? (
+          {medio !== "efectivo" ? (
             <div className="rounded-lg border bg-card p-4">
               <DatosTransferencia
                 titular={titular}

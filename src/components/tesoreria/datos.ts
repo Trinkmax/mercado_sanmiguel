@@ -18,14 +18,15 @@ export async function cargarFlujo(supabase: Supabase): Promise<{ flujo: Flujo; e
 /** Saldos por moneda y cuenta para la vista previa de un movimiento. */
 export function saldosDesdeFlujo(f: Flujo): SaldosCuentas {
   return {
-    ARS: { efectivo: f.pesos.efectivo, banco: f.pesos.banco },
-    USD: { efectivo: f.dolares.efectivo, banco: f.dolares.banco },
+    ARS: { efectivo: f.pesos.efectivo, banco: f.pesos.banco, mercadopago: f.pesos.mercadopago },
+    // Mercado Pago es solo en pesos (0073).
+    USD: { efectivo: f.dolares.efectivo, banco: f.dolares.banco, mercadopago: 0 },
   };
 }
 
 export async function cargarSaldosIniciales(supabase: Supabase): Promise<SaldoInicial[]> {
   const [{ data }, { data: correcciones }] = await Promise.all([
-    supabase.from("saldos_iniciales").select("medio, moneda, monto, fecha, notas"),
+    supabase.from("saldos_iniciales").select("medio, moneda, monto, fecha, notas, mercadopago"),
     supabase
       .from("tesoreria_eventos")
       .select("moneda, valor_nuevo, motivo, hecho_por, hecho_en")
@@ -40,14 +41,16 @@ export async function cargarSaldosIniciales(supabase: Supabase): Promise<SaldoIn
     ? await supabase.from("perfiles").select("user_id, nombre").in("user_id", usuarios)
     : { data: [] as { user_id: string; nombre: string }[] };
   const nombre = new Map((perfiles ?? []).map((p) => [p.user_id, p.nombre]));
-  const ultima = (medio: string, moneda: string) => {
+  const ultima = (medio: string, moneda: string, mercadopago: boolean) => {
     const c = (correcciones ?? []).find(
       (e) =>
         e.moneda === moneda &&
         typeof e.valor_nuevo === "object" &&
         e.valor_nuevo !== null &&
         !Array.isArray(e.valor_nuevo) &&
-        e.valor_nuevo.medio === medio
+        e.valor_nuevo.medio === medio &&
+        // 0073: las correcciones de antes no traen «mercadopago» (eran del banco).
+        (e.valor_nuevo.mercadopago === true) === mercadopago
     );
     return c
       ? {
@@ -65,7 +68,8 @@ export async function cargarSaldosIniciales(supabase: Supabase): Promise<SaldoIn
       monto: n(s.monto),
       fecha: s.fecha,
       notas: s.notas,
-      corregido: ultima(s.medio, s.moneda),
+      mercadopago: s.mercadopago,
+      corregido: ultima(s.medio, s.moneda, s.mercadopago),
     }));
 }
 

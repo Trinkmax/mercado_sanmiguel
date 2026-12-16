@@ -3,7 +3,7 @@ import { uuidV4 } from "@/lib/utils";
  * Tipos y helpers del cobro compartidos por FormCobro, CobroAmbulante y sus piezas.
  * Client-safe (sin datos): los números "de negocio" los calcula la base.
  */
-import { Banknote, FileText, Landmark, type LucideIcon } from "lucide-react";
+import { Banknote, FileText, Landmark, Smartphone, type LucideIcon } from "lucide-react";
 import {
   DIAS_SEMANA,
   fechaLocal,
@@ -14,28 +14,41 @@ import {
   redondear2,
   sanitizarMonto,
 } from "@/lib/format";
-import type { MedioPago } from "@/lib/actions/cobranza";
+import type { MedioPago as MedioBase } from "@/lib/actions/cobranza";
 import { TAMANO_MAX_SUBIDA } from "@/lib/storage";
 
-export type { MedioPago };
+/**
+ * Forma de pago en pantalla. «Mercado Pago» (0073) es una transferencia a la cuenta de Mercado
+ * Pago de la cooperativa: lleva titular y comprobante como cualquier transferencia, y en la base
+ * queda como medio «transferencia» con la marca de Mercado Pago.
+ */
+export type MedioPago = MedioBase | "mercadopago";
 
 export const MEDIOS: { valor: MedioPago; label: string; Icono: LucideIcon }[] = [
   { valor: "efectivo", label: "Efectivo", Icono: Banknote },
   { valor: "transferencia", label: "Transferencia", Icono: Landmark },
+  { valor: "mercadopago", label: "Mercado Pago", Icono: Smartphone },
   { valor: "cheque", label: "Cheque", Icono: FileText },
 ];
 
 export const LABEL_MEDIO: Record<MedioPago, string> = {
   efectivo: "Efectivo",
   transferencia: "Transferencia",
+  mercadopago: "Mercado Pago",
   cheque: "Cheque",
 };
 
 export const ICONO_MEDIO: Record<MedioPago, LucideIcon> = {
   efectivo: Banknote,
   transferencia: Landmark,
+  mercadopago: Smartphone,
   cheque: FileText,
 };
+
+/** Transferencia al banco o a Mercado Pago: las dos llevan titular y comprobante. */
+export function esTransferencia(m: MedioPago): m is "transferencia" | "mercadopago" {
+  return m === "transferencia" || m === "mercadopago";
+}
 
 export const ACCEPT_COMPROBANTE = "image/*,application/pdf";
 /**

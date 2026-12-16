@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
 import { Sello } from "@/components/shared/sello";
+import { MarcaMercadoPago } from "@/components/shared/marca-mercadopago";
 import { labelMedio } from "@/components/caja/medios";
 import { BotonAnularCobro } from "@/components/caja/anular-cobro";
 import type { LineaCobro, ReciboDia } from "@/components/caja/datos";
@@ -30,6 +31,7 @@ function Linea({ linea }: { linea: LineaCobro }) {
         <span className="whitespace-nowrap">
           {labelMedio(linea.medio)} <Money monto={linea.monto} className="font-medium" />
         </span>
+        {linea.mercadopago ? <MarcaMercadoPago className="ml-1.5" /> : null}
         {linea.medio === "transferencia" && linea.titularTransferencia ? (
           <span className="text-muted-foreground"> de {linea.titularTransferencia}</span>
         ) : null}

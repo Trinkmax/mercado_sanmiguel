@@ -406,7 +406,8 @@ const schemaCanon = z.object({
     .positive("Escribí cuánto se cobró")
     .max(99_999_999, "Revisá el monto: es demasiado grande")
     .transform((n) => Math.round(n * 100) / 100),
-  medio: z.enum(["efectivo", "transferencia"], { message: "Elegí cómo paga" }),
+  /** 0073: «mercadopago» = transferencia a la cuenta de Mercado Pago. */
+  medio: z.enum(["efectivo", "transferencia", "mercadopago"], { message: "Elegí cómo paga" }),
   patente: z
     .string()
     .trim()
@@ -446,7 +447,7 @@ export type CanonRegistrado = {
   tarifa: string;
   cantidad: number;
   unidad: "vehiculo" | "dia";
-  medio: "efectivo" | "transferencia";
+  medio: "efectivo" | "transferencia" | "mercadopago";
   creado_en: string | null;
   repetido: boolean;
 };
@@ -475,7 +476,8 @@ export async function registrarCanon(
   const { data, error } = await supabase.rpc("registrar_canon", {
     ...(dia ? { p_fecha: dia } : {}),
     p_monto: d.monto,
-    p_medio: d.medio,
+    p_medio: d.medio === "efectivo" ? "efectivo" : "transferencia",
+    p_mercadopago: d.medio === "mercadopago",
     p_patente: d.patente ?? undefined,
     p_destino: d.destino ?? undefined,
     p_destino_detalle: d.destino === "puesto" ? (d.puesto ?? undefined) : undefined,
@@ -496,7 +498,7 @@ export async function registrarCanon(
     tarifa: String(r.tarifa ?? ""),
     cantidad: Number(r.cantidad),
     unidad: r.unidad === "dia" ? "dia" : "vehiculo",
-    medio: r.medio === "transferencia" ? "transferencia" : "efectivo",
+    medio: d.medio,
     creado_en: typeof r.creado_en === "string" ? r.creado_en : null,
     repetido: r.repetido === true,
   });

@@ -288,8 +288,8 @@ export default async function CobrarClientePage({
   const porSacar = perfil.rol === "lider" ? perdidos.flatMap((c) => decisionBeneficio(c, hoy) ?? []) : [];
 
   const medios: MedioPago[] = recibeCheques
-    ? ["efectivo", "transferencia", "cheque"]
-    : ["efectivo", "transferencia"];
+    ? ["efectivo", "transferencia", "mercadopago", "cheque"]
+    : ["efectivo", "transferencia", "mercadopago"];
   const puestos = [...new Set((espaciosRes.data ?? []).map(etiquetaEspacio))].sort((a, b) =>
     a.localeCompare(b, "es", { numeric: true })
   );
@@ -710,7 +710,7 @@ async function CobroCochera({
         clienteId={fila.cliente_id}
         clienteNombre={fila.nombre}
         deudaTotal={deuda}
-        medios={["efectivo", "transferencia"]}
+        medios={["efectivo", "transferencia", "mercadopago"]}
         volverA={volverA}
         cajaCerrada={cajaCerrada}
         irACaja={diaCaja ? hrefCajaDelDia(diaCaja, rol) : "/caja"}

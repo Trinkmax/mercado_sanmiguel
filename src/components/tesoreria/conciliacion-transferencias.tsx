@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Money } from "@/components/shared/money";
 import { Sello } from "@/components/shared/sello";
 import { llamarAccion } from "@/lib/llamar-accion";
+import { MarcaMercadoPago } from "@/components/shared/marca-mercadopago";
 
 export type FilaTransferencia = {
   id: string;
@@ -25,6 +26,8 @@ export type FilaTransferencia = {
   /** URL firmada (1 h) del comprobante, o null si no se adjuntó. */
   comprobanteUrl: string | null;
   comprobanteEsImagen: boolean;
+  /** 0073: entró a la cuenta de Mercado Pago (se tilda contra ese resumen, no el del banco). */
+  mercadopago?: boolean;
 };
 
 /** Miniatura + link al comprobante de la transferencia (o aviso si falta). */
@@ -196,7 +199,10 @@ export function ConciliacionTransferencias({
               ) : null}
 
               <div className="min-w-0 space-y-0.5">
-                <p className="text-base font-medium break-words">{f.clienteNombre}</p>
+                <p className="text-base font-medium break-words">
+                  {f.clienteNombre}
+                  {f.mercadopago ? <MarcaMercadoPago className="ml-2" /> : null}
+                </p>
                 <p className="text-sm text-muted-foreground tabular">
                   {f.clienteCodigo !== null ? `Carpeta N° ${f.clienteCodigo} · ` : ""}
                   Recibo N° {f.numero} · {formatFechaHora(f.fecha)}

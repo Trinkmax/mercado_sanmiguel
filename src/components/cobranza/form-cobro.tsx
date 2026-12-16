@@ -59,6 +59,7 @@ import {
   type ChequeForm,
   type ErroresLinea,
   type LineaForm,
+  esTransferencia,
   type MedioPago,
 } from "@/components/cobranza/tipos";
 import { llamarAccion } from "@/lib/llamar-accion";
@@ -94,7 +95,7 @@ function validarLineas(
     if (!(parseMonto(l.monto) > 0)) {
       e.monto = mixto ? "Poné cuánto paga con este medio" : "Poné cuánto te pagan";
     }
-    if (l.medio === "transferencia" && !l.titular.trim()) {
+    if (esTransferencia(l.medio) && !l.titular.trim()) {
       e.titular = "Poné a nombre de quién está la cuenta que transfirió";
     }
     if (l.medio === "cheque") {
@@ -304,7 +305,7 @@ export function FormCobro({
     // Las fotos ya vienen achicadas (DatosTransferencia); si igual suman más de 4 MB (un PDF
     // pesado) el pedido no llegaría al servidor: se avisa acá, sin perder nada de lo cargado.
     const pesoFotos = lineasAEnviar.reduce(
-      (acc, l) => acc + (l.medio === "transferencia" && l.comprobante ? l.comprobante.size : 0),
+      (acc, l) => acc + (esTransferencia(l.medio) && l.comprobante ? l.comprobante.size : 0),
       0
     );
     if (pesoFotos > MAX_COMPROBANTE) {
@@ -320,8 +321,17 @@ export function FormCobro({
       loteId: loteRef.current,
       lineas: lineasAEnviar.map((l) => {
         const monto = parseMonto(l.monto);
-        if (l.medio === "transferencia") {
-          return { id: l.id, medio: "transferencia", monto, transferencia: { titular: l.titular.trim() } };
+        if (esTransferencia(l.medio)) {
+          // 0073: Mercado Pago es una transferencia a la cuenta de Mercado Pago.
+          return {
+            id: l.id,
+            medio: "transferencia",
+            monto,
+            transferencia: {
+              titular: l.titular.trim(),
+              ...(l.medio === "mercadopago" ? { cuenta: "mercadopago" as const } : {}),
+            },
+          };
         }
         if (l.medio === "cheque") {
           const c = l.cheque;
@@ -350,7 +360,7 @@ export function FormCobro({
     const fd = new FormData();
     fd.set("datos", JSON.stringify(datos));
     for (const l of lineasAEnviar) {
-      if (l.medio === "transferencia" && l.comprobante) {
+      if (esTransferencia(l.medio) && l.comprobante) {
         fd.set(`comprobante:${l.id}`, l.comprobante, l.comprobante.name);
       }
     }
@@ -586,7 +596,7 @@ export function FormCobro({
 
   function detalleMedio(l: LineaForm) {
     const e = errores[l.id] ?? {};
-    if (l.medio === "transferencia") {
+    if (esTransferencia(l.medio)) {
       return (
         <DatosTransferencia
           titular={l.titular}

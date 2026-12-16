@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Money } from "@/components/shared/money";
 import { AlertaError } from "@/components/cobranza/alerta-error";
 import { llamarAccion } from "@/lib/llamar-accion";
+import { MarcaMercadoPago } from "@/components/shared/marca-mercadopago";
 
 export type FilaCanon = {
   id: string;
@@ -20,6 +21,8 @@ export type FilaCanon = {
   /** "Camión grande × 2", "Bono camioneros". */
   detalle: string;
   patente: string | null;
+  /** 0073: entró a la cuenta de Mercado Pago. */
+  mercadopago?: boolean;
   cobro: string | null;
   monto: number;
 };
@@ -161,6 +164,7 @@ export function ConciliacionCanon({
                 <div className="min-w-0 space-y-0.5">
                   <p className="text-base font-medium break-words">
                     <span className="tabular">N° {f.numero}</span> · {f.detalle}
+                    {f.mercadopago ? <MarcaMercadoPago className="ml-2" /> : null}
                   </p>
                   <p className="text-sm break-words text-muted-foreground">
                     {formatFecha(f.fecha).slice(0, 5)}

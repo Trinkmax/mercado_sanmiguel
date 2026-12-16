@@ -13,7 +13,15 @@ export type DatosRecibo = {
   recibio: string | null;
   total: number;
   total_original?: number;
-  lineas: { pago_id: string; medio: string; monto: number; anulado: boolean; titular_transferencia: string | null }[];
+  lineas: {
+    pago_id: string;
+    medio: string;
+    monto: number;
+    anulado: boolean;
+    titular_transferencia: string | null;
+    /** 0073: transferencia a la cuenta de Mercado Pago. */
+    mercadopago?: boolean;
+  }[];
   imputaciones: { cargo_id: string; descripcion: string; periodo: string; monto: number; beneficio: number }[];
   saldo_favor: number;
   aplicado_despues?: { cargo_id: string }[];
@@ -111,7 +119,7 @@ export async function imagenRecibo(r: DatosRecibo, logoUrl: string): Promise<Res
             {vigentes.map((l) => (
               <Fila
                 key={l.pago_id}
-                izquierda={MEDIO[l.medio] ?? l.medio}
+                izquierda={l.mercadopago ? "Mercado Pago" : (MEDIO[l.medio] ?? l.medio)}
                 sub={l.medio === "transferencia" && l.titular_transferencia ? `De ${l.titular_transferencia}` : undefined}
                 derecha={formatARS(l.monto)}
               />

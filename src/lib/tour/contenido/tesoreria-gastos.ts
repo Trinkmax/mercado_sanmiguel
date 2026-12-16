@@ -100,7 +100,7 @@ export const TESORERIA: ContenidoCapitulo = {
         ancla: "tesoreria-movimiento-botones",
         titulo: "Anotá lo que pasa en el banco",
         texto:
-          "Cuando depositás, sacás plata o el banco te descuenta algo, tocá lo que pasó: por ejemplo «Deposité efectivo en el banco» o «Comisión o impuesto». Ponés el monto y el día, y antes de guardar ves cómo quedan las cuentas.",
+          "Cuando depositás, sacás plata o el banco te descuenta algo, tocá lo que pasó: por ejemplo «Deposité efectivo en el banco» o «Comisión o impuesto». Ponés el monto y el día, y antes de guardar ves cómo quedan las cuentas. Mercado Pago es una cuenta más: podés elegirla en cada movimiento y pasar plata con «Pasé plata entre el banco y Mercado Pago».",
         pantalla: PantallaMovimientoBanco,
         consejo: lider
           ? "Un movimiento anulado queda tachado con nombre y motivo, y lo ves en tu Inicio, en «Correcciones de los últimos 7 días»."

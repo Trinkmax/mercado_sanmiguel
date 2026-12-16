@@ -24,6 +24,8 @@ export type PagoFicha = {
   anulado: boolean;
   motivo_anulacion: string | null;
   titular_transferencia: string | null;
+  /** 0073: transferencia a la cuenta de Mercado Pago. */
+  mercadopago?: boolean;
   imputado: number;
   /** La caja donde entró. null si el rol no la ve (el Jefe no lee la caja de Administración). */
   caja: {
@@ -136,8 +138,10 @@ export function PagosRecibidos({
                         <span key={l.id} className={cn(l.anulado && "line-through")}>
                           {i > 0 ? " + " : ""}
                           {l.medio === "transferencia" && l.titular_transferencia
-                            ? `Transferencia de ${l.titular_transferencia}`
-                            : (LABEL_MEDIO[l.medio] ?? l.medio)}
+                            ? `${l.mercadopago ? "Mercado Pago" : "Transferencia"} de ${l.titular_transferencia}`
+                            : l.mercadopago
+                              ? "Mercado Pago"
+                              : (LABEL_MEDIO[l.medio] ?? l.medio)}
                           {r.lineas.length > 1 ? ` ${formatARS(l.monto)}` : ""}
                         </span>
                       ))}

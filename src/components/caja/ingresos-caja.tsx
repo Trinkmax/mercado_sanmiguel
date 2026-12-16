@@ -43,7 +43,8 @@ export function IngresosDelDia({
 
   const vigentes = ingresos.filter((i) => !i.anulado);
   const efectivo = vigentes.filter((i) => i.medio === "efectivo").reduce((acc, i) => acc + i.monto, 0);
-  const transferencia = vigentes.filter((i) => i.medio === "transferencia").reduce((acc, i) => acc + i.monto, 0);
+  // Transferencias al banco y a Mercado Pago (0073): ninguna va al cajón.
+  const transferencia = vigentes.filter((i) => i.medio !== "efectivo").reduce((acc, i) => acc + i.monto, 0);
   const ordenados = [...ingresos].sort((a, b) => b.creadoEn.localeCompare(a.creadoEn));
 
   return (
@@ -88,7 +89,7 @@ export function IngresosDelDia({
                     ) : (
                       <Smartphone className="size-4" strokeWidth={1.9} aria-hidden />
                     )}
-                    {i.medio === "efectivo" ? "Efectivo" : "Transferencia"}
+                    {i.medio === "efectivo" ? "Efectivo" : i.medio === "mercadopago" ? "Mercado Pago" : "Transferencia"}
                     {i.titular ? ` · ${i.titular}` : ""}
                   </span>
                   {mostrarQuien && i.creadoPorNombre ? (

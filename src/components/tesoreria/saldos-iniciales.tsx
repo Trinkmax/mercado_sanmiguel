@@ -18,13 +18,16 @@ export type SaldoInicial = {
   monto: number;
   fecha: string;
   notas: string | null;
+  /** 0073: el saldo de la cuenta de Mercado Pago (medio transferencia, pesos). */
+  mercadopago: boolean;
   /** Última corrección de monto o fecha (rastro: quién, cuándo, por qué). */
   corregido: { por: string; en: string; motivo: string } | null;
 };
 
-const CUENTAS: { medio: MedioSaldo; moneda: Moneda; titulo: string }[] = [
+const CUENTAS: { medio: MedioSaldo; moneda: Moneda; titulo: string; mercadopago?: boolean }[] = [
   { medio: "efectivo", moneda: "ARS", titulo: "Pesos en efectivo" },
   { medio: "transferencia", moneda: "ARS", titulo: "Pesos en el banco" },
+  { medio: "transferencia", moneda: "ARS", titulo: "Pesos en Mercado Pago", mercadopago: true },
   { medio: "efectivo", moneda: "USD", titulo: "Dólares en efectivo" },
   { medio: "transferencia", moneda: "USD", titulo: "Dólares en el banco" },
   { medio: "cheque", moneda: "ARS", titulo: "Cheques en cartera" },
@@ -52,11 +55,17 @@ export function SaldosIniciales({ saldos }: { saldos: SaldoInicial[] }) {
     // items-start: una tarjeta cargada no se estira hasta el alto del formulario de al lado.
     <div className="grid gap-4 md:grid-cols-2 md:items-start">
       {CUENTAS.map((c) => {
-        const s = saldos.find((x) => x.medio === c.medio && x.moneda === c.moneda) ?? null;
+        const mp = c.mercadopago === true;
+        const s =
+          saldos.find((x) => x.medio === c.medio && x.moneda === c.moneda && x.mercadopago === mp) ?? null;
         // El día de los OTROS saldos: se propone para uno nuevo y avisa si al corregir queda distinto.
         const fechaSugerida = diaDeInicio(saldos.filter((x) => x !== s));
         return (
-          <section key={`${c.medio}-${c.moneda}`} className="rounded-xl border bg-card p-5" aria-label={c.titulo}>
+          <section
+            key={`${c.medio}-${c.moneda}${mp ? "-mp" : ""}`}
+            className="rounded-xl border bg-card p-5"
+            aria-label={c.titulo}
+          >
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-base font-bold tracking-tight">{c.titulo}</h3>
               {s ? <Sello estado="pagado" texto="Cargado" /> : <Sello estado="pendiente" texto="Falta cargar" />}
@@ -85,6 +94,7 @@ export function SaldosIniciales({ saldos }: { saldos: SaldoInicial[] }) {
                     <SaldoInicialForm
                       medio={c.medio}
                       moneda={c.moneda}
+                      mercadopago={mp}
                       monto={s.monto}
                       fecha={s.fecha}
                       notas={s.notas}
@@ -97,6 +107,7 @@ export function SaldosIniciales({ saldos }: { saldos: SaldoInicial[] }) {
               <SaldoInicialForm
                 medio={c.medio}
                 moneda={c.moneda}
+                mercadopago={mp}
                 monto={null}
                 fecha={null}
                 notas={null}

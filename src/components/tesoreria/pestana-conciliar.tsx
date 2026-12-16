@@ -105,7 +105,7 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
   ] = await Promise.all([
     supabase
       .from("pagos")
-      .select("id, numero, fecha, monto, titular_transferencia, comprobante_path, cliente:clientes(nombre, codigo)")
+      .select("id, numero, fecha, monto, titular_transferencia, comprobante_path, mercadopago, cliente:clientes(nombre, codigo)")
       .eq("medio", "transferencia")
       .eq("anulado", false)
       .eq("conciliado", false)
@@ -127,7 +127,7 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
     supabase.from("perfiles").select("user_id, nombre"),
     supabase
       .from("canon_camiones")
-      .select("id, numero, fecha, tarifa_nombre, tipo, cantidad, patente, monto, creado_por")
+      .select("id, numero, fecha, tarifa_nombre, tipo, cantidad, patente, monto, creado_por, mercadopago")
       .eq("medio", "transferencia")
       .eq("anulado", false)
       .eq("conciliado", false)
@@ -143,7 +143,7 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
       .limit(5),
     supabase
       .from("gastos")
-      .select("id, descripcion, monto, fecha_pago, pago_en_dolares, monto_usd, rubro:rubros_gasto(codigo, nombre)")
+      .select("id, descripcion, monto, fecha_pago, pago_en_dolares, monto_usd, mercadopago, rubro:rubros_gasto(codigo, nombre)")
       .eq("estado", "pagado")
       .eq("medio_pago", "transferencia")
       .eq("conciliado", false)
@@ -159,7 +159,7 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
     // 0053: ventas y otros ingresos sin cliente cobrados por transferencia.
     supabase
       .from("ingresos_varios")
-      .select("id, numero, fecha, concepto_nombre, detalle, titular_transferencia, monto, creado_por")
+      .select("id, numero, fecha, concepto_nombre, detalle, titular_transferencia, monto, creado_por, mercadopago")
       .eq("medio", "transferencia")
       .eq("anulado", false)
       .eq("conciliado", false)
@@ -200,6 +200,7 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
     titular: t.titular_transferencia,
     comprobanteUrl: t.comprobante_path ? urls.get(t.comprobante_path) ?? null : null,
     comprobanteEsImagen: t.comprobante_path ? esImagen(t.comprobante_path) : false,
+    mercadopago: t.mercadopago,
   }));
   const totalSinConciliar = filas.reduce((acc, t) => acc + t.monto, 0);
   const filasCanon: FilaCanon[] = (canonRes.data ?? []).map((c) => ({
@@ -210,6 +211,7 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
     patente: c.patente,
     cobro: c.creado_por ? nombres.get(c.creado_por) ?? null : null,
     monto: Number(c.monto),
+    mercadopago: c.mercadopago,
   }));
   const totalCanon = filasCanon.reduce((acc, c) => acc + c.monto, 0);
   const canonConciliados = canonConciliadosRes.data ?? [];
@@ -226,6 +228,7 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
       .filter(Boolean)
       .join(" · ") || null,
     monto: Number(i.monto),
+    mercadopago: i.mercadopago,
   }));
   const totalIngresos = filasIngresos.reduce((acc, i) => acc + i.monto, 0);
   const ingresosConciliados = ingresosConciliadosRes.data ?? [];
@@ -432,7 +435,8 @@ export async function PestanaConciliar({ puedeOperar }: { puedeOperar: boolean }
                       <p className="text-base font-medium break-words">{etiqueta}</p>
                       <p className="text-sm break-words text-muted-foreground">
                         <Rubro rubro={g.rubro} conDescripcion={Boolean(g.descripcion?.trim())} />
-                        Pagado por banco{g.pago_en_dolares ? " en dólares" : ""} el {formatFecha(g.fecha_pago).slice(0, 5)}
+                        {g.mercadopago ? "Pagado desde Mercado Pago" : `Pagado por banco${g.pago_en_dolares ? " en dólares" : ""}`} el{" "}
+                        {formatFecha(g.fecha_pago).slice(0, 5)}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 md:justify-end">

@@ -340,8 +340,8 @@ function pasoMedio(rol: Rol): Paso {
     ancla: "cobranza-medio",
     titulo: "¿Cómo te paga?",
     texto: jefe
-      ? "Elegís «Efectivo» o «Transferencia». Con transferencia anotás a nombre de quién está la cuenta y, si querés, le sacás foto al comprobante."
-      : "Elegís «Efectivo», «Transferencia» o «Cheque». Con transferencia anotás a nombre de quién está la cuenta y, si querés, le sacás foto al comprobante. Con cheque, el número, el CUIT y desde cuándo se puede cobrar.",
+      ? "Elegís «Efectivo», «Transferencia» o «Mercado Pago» (si la transfirió a la cuenta de Mercado Pago). Con transferencia o Mercado Pago anotás a nombre de quién está la cuenta y, si querés, le sacás foto al comprobante."
+      : "Elegís «Efectivo», «Transferencia», «Mercado Pago» (si la transfirió a la cuenta de Mercado Pago) o «Cheque». Con transferencia o Mercado Pago anotás a nombre de quién está la cuenta y, si querés, le sacás foto al comprobante. Con cheque, el número, el CUIT y desde cuándo se puede cobrar.",
     pantalla: jefe ? PantallaTransferencia : PantallaMedios,
     consejo:
       "Si paga una parte en efectivo y otra por transferencia, tocá «Pagar una parte con otro medio»: sale un solo recibo.",

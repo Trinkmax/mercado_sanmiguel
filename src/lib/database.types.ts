@@ -344,6 +344,7 @@ export type Database = {
           fecha: string
           id: string
           medio: Database["public"]["Enums"]["medio_pago"]
+          mercadopago: boolean
           monto: number
           motivo_anulacion: string | null
           notas: string | null
@@ -374,6 +375,7 @@ export type Database = {
           fecha?: string
           id?: string
           medio?: Database["public"]["Enums"]["medio_pago"]
+          mercadopago?: boolean
           monto: number
           motivo_anulacion?: string | null
           notas?: string | null
@@ -404,6 +406,7 @@ export type Database = {
           fecha?: string
           id?: string
           medio?: Database["public"]["Enums"]["medio_pago"]
+          mercadopago?: boolean
           monto?: number
           motivo_anulacion?: string | null
           notas?: string | null
@@ -1379,6 +1382,7 @@ export type Database = {
           fecha_pago: string | null
           id: string
           medio_pago: Database["public"]["Enums"]["medio_pago"] | null
+          mercadopago: boolean
           moneda: Database["public"]["Enums"]["moneda"]
           monto: number
           monto_usd: number | null
@@ -1417,6 +1421,7 @@ export type Database = {
           fecha_pago?: string | null
           id?: string
           medio_pago?: Database["public"]["Enums"]["medio_pago"] | null
+          mercadopago?: boolean
           moneda?: Database["public"]["Enums"]["moneda"]
           monto: number
           monto_usd?: number | null
@@ -1455,6 +1460,7 @@ export type Database = {
           fecha_pago?: string | null
           id?: string
           medio_pago?: Database["public"]["Enums"]["medio_pago"] | null
+          mercadopago?: boolean
           moneda?: Database["public"]["Enums"]["moneda"]
           monto?: number
           monto_usd?: number | null
@@ -1638,6 +1644,7 @@ export type Database = {
           fecha: string
           id: string
           medio: Database["public"]["Enums"]["medio_pago"]
+          mercadopago: boolean
           monto: number
           motivo_anulacion: string | null
           numero: number
@@ -1663,6 +1670,7 @@ export type Database = {
           fecha: string
           id?: string
           medio: Database["public"]["Enums"]["medio_pago"]
+          mercadopago?: boolean
           monto: number
           motivo_anulacion?: string | null
           numero?: never
@@ -1688,6 +1696,7 @@ export type Database = {
           fecha?: string
           id?: string
           medio?: Database["public"]["Enums"]["medio_pago"]
+          mercadopago?: boolean
           monto?: number
           motivo_anulacion?: string | null
           numero?: never
@@ -2090,6 +2099,7 @@ export type Database = {
           linea: number
           lote_id: string
           medio: Database["public"]["Enums"]["medio_pago"]
+          mercadopago: boolean
           monto: number
           motivo_anulacion: string | null
           notas: string | null
@@ -2114,6 +2124,7 @@ export type Database = {
           linea?: number
           lote_id?: string
           medio: Database["public"]["Enums"]["medio_pago"]
+          mercadopago?: boolean
           monto: number
           motivo_anulacion?: string | null
           notas?: string | null
@@ -2138,6 +2149,7 @@ export type Database = {
           linea?: number
           lote_id?: string
           medio?: Database["public"]["Enums"]["medio_pago"]
+          mercadopago?: boolean
           monto?: number
           motivo_anulacion?: string | null
           notas?: string | null
@@ -2486,6 +2498,7 @@ export type Database = {
           fecha: string
           id: string
           medio: Database["public"]["Enums"]["medio_pago"]
+          mercadopago: boolean
           moneda: Database["public"]["Enums"]["moneda"]
           monto: number
           notas: string | null
@@ -2495,6 +2508,7 @@ export type Database = {
           fecha?: string
           id?: string
           medio: Database["public"]["Enums"]["medio_pago"]
+          mercadopago?: boolean
           moneda?: Database["public"]["Enums"]["moneda"]
           monto?: number
           notas?: string | null
@@ -2504,6 +2518,7 @@ export type Database = {
           fecha?: string
           id?: string
           medio?: Database["public"]["Enums"]["medio_pago"]
+          mercadopago?: boolean
           moneda?: Database["public"]["Enums"]["moneda"]
           monto?: number
           notas?: string | null
@@ -3451,6 +3466,7 @@ export type Database = {
         Args: {
           p_fecha: string
           p_medio: Database["public"]["Enums"]["medio_pago"]
+          p_mercadopago?: boolean
           p_moneda: Database["public"]["Enums"]["moneda"]
           p_monto: number
           p_motivo?: string
@@ -3519,6 +3535,7 @@ export type Database = {
           p_fecha?: string
           p_gasto: string
           p_medio?: Database["public"]["Enums"]["medio_pago"]
+          p_mercadopago?: boolean
           p_moneda?: Database["public"]["Enums"]["moneda"]
           p_origen: string
           p_usd?: number
@@ -3572,6 +3589,7 @@ export type Database = {
           p_destino_detalle?: string
           p_fecha?: string
           p_medio?: Database["public"]["Enums"]["medio_pago"]
+          p_mercadopago?: boolean
           p_monto?: number
           p_notas?: string
           p_patente?: string
@@ -3603,6 +3621,7 @@ export type Database = {
           p_detalle?: string
           p_fecha?: string
           p_medio?: Database["public"]["Enums"]["medio_pago"]
+          p_mercadopago?: boolean
           p_monto: number
           p_ref?: string
           p_titular?: string
@@ -3623,6 +3642,7 @@ export type Database = {
           p_comision?: number
           p_cuenta: Database["public"]["Enums"]["cuenta_tesoreria"]
           p_descripcion?: string
+          p_destino?: Database["public"]["Enums"]["cuenta_tesoreria"]
           p_fecha: string
           p_moneda: Database["public"]["Enums"]["moneda"]
           p_monto: number
@@ -3768,7 +3788,7 @@ export type Database = {
     }
     Enums: {
       categoria_cliente: "puestero" | "quintero" | "ambulante" | "empleado"
-      cuenta_tesoreria: "efectivo" | "banco"
+      cuenta_tesoreria: "efectivo" | "banco" | "mercadopago"
       estado_caja: "abierta" | "cerrada" | "integrada" | "validada"
       estado_cambio: "pendiente" | "aprobado" | "rechazado"
       estado_cargo: "pendiente" | "parcial" | "pagado" | "anulado"
@@ -3839,6 +3859,7 @@ export type Database = {
         | "extraccion"
         | "ingreso"
         | "egreso"
+        | "transferencia"
       tipo_novedad:
         | "falta"
         | "llegada_tarde"
@@ -3978,7 +3999,7 @@ export const Constants = {
   public: {
     Enums: {
       categoria_cliente: ["puestero", "quintero", "ambulante", "empleado"],
-      cuenta_tesoreria: ["efectivo", "banco"],
+      cuenta_tesoreria: ["efectivo", "banco", "mercadopago"],
       estado_caja: ["abierta", "cerrada", "integrada", "validada"],
       estado_cambio: ["pendiente", "aprobado", "rechazado"],
       estado_cargo: ["pendiente", "parcial", "pagado", "anulado"],
@@ -4056,6 +4077,7 @@ export const Constants = {
         "extraccion",
         "ingreso",
         "egreso",
+        "transferencia",
       ],
       tipo_novedad: [
         "falta",

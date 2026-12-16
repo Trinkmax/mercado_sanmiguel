@@ -127,11 +127,15 @@ export async function PestanaHoy({
   const totalGastos = gastos.reduce((acc, g) => acc + Number(g.monto), 0);
   const GASTOS_VISIBLES = 30;
   const cajasAdmin = cajas.filter((c) => c.tipo === "administracion").length;
-  const falta = (medio: "efectivo" | "transferencia", moneda: "ARS" | "USD") =>
-    !saldos.some((x) => x.medio === medio && x.moneda === moneda);
+  const falta = (medio: "efectivo" | "transferencia", moneda: "ARS" | "USD", mercadopago = false) =>
+    !saldos.some((x) => x.medio === medio && x.moneda === moneda && x.mercadopago === mercadopago);
   const sinSaldo: SinSaldoInicial = {
-    ARS: { efectivo: falta("efectivo", "ARS"), banco: falta("transferencia", "ARS") },
-    USD: { efectivo: falta("efectivo", "USD"), banco: falta("transferencia", "USD") },
+    ARS: {
+      efectivo: falta("efectivo", "ARS"),
+      banco: falta("transferencia", "ARS"),
+      mercadopago: falta("transferencia", "ARS", true),
+    },
+    USD: { efectivo: falta("efectivo", "USD"), banco: falta("transferencia", "USD"), mercadopago: false },
   };
 
   return (
@@ -280,7 +284,12 @@ export async function PestanaHoy({
                       cajas={cajasElegibles}
                       inicioCuentas={{
                         efectivo: saldos.find((x) => x.medio === "efectivo" && x.moneda === "ARS")?.fecha ?? null,
-                        banco: saldos.find((x) => x.medio === "transferencia" && x.moneda === "ARS")?.fecha ?? null,
+                        banco:
+                          saldos.find((x) => x.medio === "transferencia" && x.moneda === "ARS" && !x.mercadopago)?.fecha ??
+                          null,
+                        mercadopago:
+                          saldos.find((x) => x.medio === "transferencia" && x.moneda === "ARS" && x.mercadopago)?.fecha ??
+                          null,
                         usd: {
                           efectivo: saldos.find((x) => x.medio === "efectivo" && x.moneda === "USD")?.fecha ?? null,
                           banco: saldos.find((x) => x.medio === "transferencia" && x.moneda === "USD")?.fecha ?? null,

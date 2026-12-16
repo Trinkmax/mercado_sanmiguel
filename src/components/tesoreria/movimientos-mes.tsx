@@ -45,14 +45,15 @@ export function MovimientosMes({
 
   // Efecto del mes por moneda y cuenta (sin los anulados).
   const totales: Record<Moneda, Record<Cuenta, number>> = {
-    ARS: { efectivo: 0, banco: 0 },
-    USD: { efectivo: 0, banco: 0 },
+    ARS: { efectivo: 0, banco: 0, mercadopago: 0 },
+    USD: { efectivo: 0, banco: 0, mercadopago: 0 },
   };
   const vigentes = movimientos.filter((m) => !m.anulado);
   for (const m of vigentes) {
     const e = efectoMovimiento(m);
     totales[m.moneda].efectivo += e.efectivo;
     totales[m.moneda].banco += e.banco;
+    totales[m.moneda].mercadopago += e.mercadopago;
   }
   const monedas = (["ARS", "USD"] as const).filter((mo) => vigentes.some((m) => m.moneda === mo));
   const anulados = movimientos.length - vigentes.length;
@@ -69,7 +70,7 @@ export function MovimientosMes({
     <div className="space-y-3">
       <ul className="divide-y overflow-hidden rounded-xl border bg-card">
         {movimientos.map((m) => {
-          const transferencia = m.tipo === "deposito" || m.tipo === "extraccion";
+          const transferencia = m.tipo === "deposito" || m.tipo === "extraccion" || m.tipo === "transferencia";
           const signo = m.tipo === "ajuste" ? Math.sign(m.monto) : m.tipo === "ingreso" ? 1 : -1;
           const descripcion = m.descripcion || DESCRIPCION_TIPO[m.tipo];
           const esComisionDeDeposito = m.tipo === "comision" && Boolean(m.grupoId);
@@ -165,6 +166,7 @@ export function MovimientosMes({
             </dt>
             <dd className="tabular">
               Efectivo {conSigno(totales[mo].efectivo, mo)} · Banco {conSigno(totales[mo].banco, mo)}
+              {totales[mo].mercadopago !== 0 ? ` · Mercado Pago ${conSigno(totales[mo].mercadopago, mo)}` : ""}
             </dd>
           </div>
         ))}

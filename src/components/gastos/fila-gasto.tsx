@@ -44,6 +44,8 @@ export type GastoFila = {
   mes?: string | null;
   /** 0072: gasto en dólares o pagado con dólares. */
   dolares: DolaresGasto;
+  /** 0073: pagado desde la cuenta de Mercado Pago de Tesorería. */
+  mercadopago?: boolean;
 };
 
 /**
@@ -64,6 +66,7 @@ export function textoPago(g: GastoFila): string {
       : "Con un cheque";
   }
   const medio = g.medioPago ? LABEL_MEDIO_GASTO[g.medioPago] ?? g.medioPago : "";
+  if (g.mercadopago) return "Tesorería · Mercado Pago";
   if (g.dolares.pagoEnDolares) {
     return `Tesorería · ${g.medioPago === "transferencia" ? "Banco" : "Efectivo"} en dólares`;
   }

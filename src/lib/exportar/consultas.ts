@@ -287,7 +287,7 @@ async function pagos({ supabase, perfil, periodo, clienteId }: ContextoExportaci
     let q = supabase
       .from("pagos")
       .select(
-        "id, numero, lote_id, linea, fecha, monto, medio, titular_transferencia, conciliado, anulado, motivo_anulacion, recibido_por, clientes!inner(codigo, nombre, categoria), caja:cajas(tipo)"
+        "id, numero, lote_id, linea, fecha, monto, medio, mercadopago, titular_transferencia, conciliado, anulado, motivo_anulacion, recibido_por, clientes!inner(codigo, nombre, categoria), caja:cajas(tipo)"
       )
       .eq("org_id", perfil.org_id);
     if (filtraCategorias(cats)) q = q.in("clientes.categoria", cats);
@@ -329,7 +329,7 @@ async function pagos({ supabase, perfil, periodo, clienteId }: ContextoExportaci
         fechaHoraExcel(p.fecha),
         codigoCliente(p.clientes),
         nombreCliente(p.clientes),
-        etiqueta(LABEL_MEDIO, p.medio),
+        p.mercadopago ? "Mercado Pago" : etiqueta(LABEL_MEDIO, p.medio),
         n(p.monto),
         p.titular_transferencia ?? "",
         p.medio === "transferencia" ? siNo(p.conciliado) : "",
@@ -416,7 +416,7 @@ async function gastos({ supabase, perfil, periodo }: ContextoExportacion): Promi
     supabase
       .from("gastos")
       .select(
-        "id, periodo, descripcion, tipo, monto, vencimiento, estado, fecha_pago, medio_pago, pagado_desde, pagado_por, comprobante_validado, creado_en, moneda, monto_usd, cotizacion, cotizacion_tipo, pago_en_dolares, rubro:rubros_gasto(codigo, nombre), caja:cajas(fecha)"
+        "id, periodo, descripcion, tipo, monto, vencimiento, estado, fecha_pago, medio_pago, pagado_desde, pagado_por, comprobante_validado, creado_en, moneda, monto_usd, cotizacion, cotizacion_tipo, pago_en_dolares, mercadopago, rubro:rubros_gasto(codigo, nombre), caja:cajas(fecha)"
       )
       .eq("org_id", perfil.org_id)
       .eq("periodo", periodo)
@@ -480,7 +480,9 @@ async function gastos({ supabase, perfil, periodo }: ContextoExportacion): Promi
         fechaExcel(g.fecha_pago),
         g.pago_en_dolares
           ? `${etiqueta(LABEL_MEDIO, g.medio_pago)} en dólares`
-          : etiqueta(LABEL_MEDIO, g.medio_pago),
+          : g.mercadopago
+            ? "Mercado Pago"
+            : etiqueta(LABEL_MEDIO, g.medio_pago),
         origen(g),
         nombres.get(g.pagado_por ?? "") ?? "",
         siNo(g.comprobante_validado),
@@ -598,7 +600,7 @@ async function canon({ supabase, perfil, periodo }: ContextoExportacion): Promis
     supabase
       .from("canon_camiones")
       .select(
-        "id, numero, fecha, creado_en, creado_por, tarifa_nombre, tipo, unidad, cantidad, precio_unitario, monto, medio, patente, destino, destino_detalle, anulado, motivo_anulacion, espacio:espacios(tipo, numero, medio, propio), caja:cajas(tipo)"
+        "id, numero, fecha, creado_en, creado_por, tarifa_nombre, tipo, unidad, cantidad, precio_unitario, monto, medio, mercadopago, patente, destino, destino_detalle, anulado, motivo_anulacion, espacio:espacios(tipo, numero, medio, propio), caja:cajas(tipo)"
       )
       .eq("org_id", perfil.org_id)
       .gte("fecha", r.desde)
@@ -640,7 +642,7 @@ async function canon({ supabase, perfil, periodo }: ContextoExportacion): Promis
         n(c.cantidad),
         nn(c.precio_unitario),
         n(c.monto),
-        etiqueta(LABEL_MEDIO, c.medio),
+        c.mercadopago ? "Mercado Pago" : etiqueta(LABEL_MEDIO, c.medio),
         c.patente ?? "",
         etiqueta(LABEL_DESTINO_CANON, c.destino),
         c.espacio ? lugar(c.espacio) : c.destino_detalle ? `Puesto ${c.destino_detalle}` : "",
@@ -664,7 +666,7 @@ async function ingresosVarios({ supabase, perfil, periodo }: ContextoExportacion
     supabase
       .from("ingresos_varios")
       .select(
-        "id, numero, fecha, creado_en, creado_por, codigo, concepto_nombre, detalle, monto, medio, titular_transferencia, anulado, motivo_anulacion, conciliado"
+        "id, numero, fecha, creado_en, creado_por, codigo, concepto_nombre, detalle, monto, medio, mercadopago, titular_transferencia, anulado, motivo_anulacion, conciliado"
       )
       .eq("org_id", perfil.org_id)
       .gte("fecha", r.desde)
@@ -702,7 +704,7 @@ async function ingresosVarios({ supabase, perfil, periodo }: ContextoExportacion
         i.concepto_nombre,
         i.detalle ?? "",
         n(i.monto),
-        etiqueta(LABEL_MEDIO, i.medio),
+        i.mercadopago ? "Mercado Pago" : etiqueta(LABEL_MEDIO, i.medio),
         i.titular_transferencia ?? "",
         i.medio === "transferencia" ? siNo(i.conciliado) : null,
         nombres.get(i.creado_por ?? "") ?? "",

@@ -214,7 +214,13 @@ export function DialogNuevoGasto({
     }
     if (yaPagado) {
       fd.set("pagar_origen", origen.origen);
-      fd.set("pagar_medio", origen.origen === "caja" ? "efectivo" : origen.medio);
+      fd.set(
+        "pagar_medio",
+        origen.origen === "caja" ? "efectivo" : origen.medio === "mercadopago" ? "transferencia" : origen.medio
+      );
+      if (origen.origen === "tesoreria" && origen.medio === "mercadopago" && origen.moneda !== "USD") {
+        fd.set("pagar_mercadopago", "1");
+      }
       if (origen.origen === "caja" && origen.caja?.id) fd.set("pagar_caja", origen.caja.id);
       if (origen.origen === "tesoreria") fd.set("pagar_fecha", origen.fecha);
       // Un gasto en pesos pagado con dólares: cuántos salieron y a cuánto (los pesos no cambian).
