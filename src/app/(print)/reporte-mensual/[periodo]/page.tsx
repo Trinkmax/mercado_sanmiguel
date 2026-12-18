@@ -8,13 +8,32 @@ import { BotonImprimir } from "@/components/shared/boton-imprimir";
 import { Marca } from "@/components/shared/marca";
 import { Money } from "@/components/shared/money";
 import { montosEstimado, sumarEstimado } from "@/lib/estimado";
+import { LABEL_TIPO_GASTO, gastosPorRubro, type GastosDeRubro } from "@/lib/gastos-rubro";
 
 export const metadata = { title: "Reporte mensual" };
 
-const LABEL_TIPO_GASTO = { fijo: "Fijo", variable: "Variable" } as const;
-
 const th = "py-1.5 text-[0.7rem] font-semibold uppercase tracking-wider text-muted-foreground";
 const td = "py-1.5 align-top";
+// Al imprimir, el navegador repite el pie de una tabla en cada hoja: el total del mes salía en la
+// primera con rubros todavía por listar. Así sale una sola vez, al final.
+const pieDeTabla = "print:table-row-group";
+
+/** El tipo de un rubro o, si tuvo gastos fijos y variables, cuánto de cada uno. */
+function TipoDelRubro({ rubro }: { rubro: GastosDeRubro }) {
+  if (rubro.tipos.length === 1) return LABEL_TIPO_GASTO[rubro.tipos[0]];
+  return (
+    <dl className="grid w-fit grid-cols-[auto_auto] gap-x-3 whitespace-nowrap">
+      <dt>{LABEL_TIPO_GASTO.fijo}</dt>
+      <dd className="text-right text-muted-foreground">
+        <Money monto={rubro.fijo} />
+      </dd>
+      <dt>{LABEL_TIPO_GASTO.variable}</dt>
+      <dd className="text-right text-muted-foreground">
+        <Money monto={rubro.variable} />
+      </dd>
+    </dl>
+  );
+}
 
 export default async function ReporteMensualPage({
   params,
@@ -34,23 +53,15 @@ export default async function ReporteMensualPage({
   ]);
 
   const ingresos = ingresosRes.data ?? [];
-  const gastos = [...(gastosRes.data ?? [])].sort((a, b) =>
-    a.tipo === b.tipo ? a.codigo.localeCompare(b.codigo) : a.tipo === "fijo" ? -1 : 1
-  );
+  // Un renglón por rubro, aunque haya tenido gastos fijos y variables (src/lib/gastos-rubro.ts).
+  const gastos = gastosPorRubro(gastosRes.data ?? []);
 
   // Estimado = cobrado + pendiente: lo que se espera cobrar si los que están en término pagan
   // en término (src/lib/estimado.ts, igual que en pantalla y en el Excel). El precio completo y
   // el tope si pagan fuera de término se aclaran debajo de la tabla.
   const filasIngresos = ingresos.map((f) => ({ ...f, montos: montosEstimado(f) }));
   const totIngresos = sumarEstimado(ingresos);
-  const totGastos = gastos.reduce(
-    (acc, g) => ({
-      pagado: acc.pagado + Number(g.pagado),
-      pendiente: acc.pendiente + Number(g.pendiente),
-    }),
-    { pagado: 0, pendiente: 0 }
-  );
-  const resultado = totIngresos.cobrado - totGastos.pagado;
+  const resultado = totIngresos.cobrado - gastos.total.pagado;
 
   return (
     <>
@@ -118,7 +129,7 @@ export default async function ReporteMensualPage({
                   ))
                 )}
               </tbody>
-              <tfoot>
+              <tfoot className={pieDeTabla}>
                 <tr className="border-t-2 border-foreground font-semibold">
                   <td className="py-2 pr-3" colSpan={2}>
                     Total ingresos
@@ -177,20 +188,22 @@ export default async function ReporteMensualPage({
                 </tr>
               </thead>
               <tbody>
-                {gastos.length === 0 ? (
+                {gastos.rubros.length === 0 ? (
                   <tr className="border-b border-border">
                     <td className={cn(td, "text-muted-foreground")} colSpan={5}>
                       Sin gastos cargados en este período.
                     </td>
                   </tr>
                 ) : (
-                  gastos.map((g) => (
-                    <tr key={g.codigo} className="border-b border-border">
+                  gastos.rubros.map((g) => (
+                    <tr key={g.codigo} className="break-inside-avoid border-b border-border">
                       <td className={cn(td, "pr-3 font-display tracking-widest")}>
                         {g.codigo}
                       </td>
                       <td className={cn(td, "pr-3")}>{g.nombre}</td>
-                      <td className={cn(td, "pr-3")}>{LABEL_TIPO_GASTO[g.tipo]}</td>
+                      <td className={cn(td, "pr-3")}>
+                        <TipoDelRubro rubro={g} />
+                      </td>
                       <td className={cn(td, "pl-3 text-right")}>
                         <Money monto={g.pagado} />
                       </td>
@@ -201,16 +214,45 @@ export default async function ReporteMensualPage({
                   ))
                 )}
               </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-foreground font-semibold">
+              <tfoot className={pieDeTabla}>
+                {/* Ya no hay un bloque de fijos y otro de variables: cuánto suma cada uno, acá. */}
+                {gastos.rubros.length > 0
+                  ? (
+                      [
+                        ["Subtotal fijos", gastos.fijos],
+                        ["Subtotal variables", gastos.variables],
+                      ] as const
+                    ).map(([etiqueta, montos], i) => (
+                      <tr
+                        key={etiqueta}
+                        className={cn("break-inside-avoid", i === 0 && "border-t-2 border-foreground")}
+                      >
+                        <td className={cn(td, "pr-3")} colSpan={3}>
+                          {etiqueta}
+                        </td>
+                        <td className={cn(td, "pl-3 text-right")}>
+                          <Money monto={montos.pagado} />
+                        </td>
+                        <td className={cn(td, "pl-3 text-right")}>
+                          <Money monto={montos.pendiente} />
+                        </td>
+                      </tr>
+                    ))
+                  : null}
+                <tr
+                  className={cn(
+                    "break-inside-avoid font-semibold",
+                    gastos.rubros.length > 0 ? "border-t border-foreground/60" : "border-t-2 border-foreground"
+                  )}
+                >
                   <td className="py-2 pr-3" colSpan={3}>
                     Total gastos
                   </td>
                   <td className="py-2 pl-3 text-right">
-                    <Money monto={totGastos.pagado} />
+                    <Money monto={gastos.total.pagado} />
                   </td>
                   <td className="py-2 pl-3 text-right">
-                    <Money monto={totGastos.pendiente} />
+                    <Money monto={gastos.total.pendiente} />
                   </td>
                 </tr>
               </tfoot>
@@ -228,7 +270,7 @@ export default async function ReporteMensualPage({
             </div>
             <div className="flex items-baseline justify-between">
               <p>Total gastado</p>
-              <Money monto={totGastos.pagado} className="font-semibold" />
+              <Money monto={gastos.total.pagado} className="font-semibold" />
             </div>
             <div className="flex items-baseline justify-between text-lg font-bold">
               <p>Resultado del mes</p>

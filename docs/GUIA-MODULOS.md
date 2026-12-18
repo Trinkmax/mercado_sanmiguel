@@ -55,7 +55,7 @@ const { data, error } = await supabase.from("clientes").select("…").order("cod
 | `registrar_lectura({ p_medidor, p_periodo, p_anterior, p_actual })` | Alta/corrección de lectura + su cargo ENER. Falla si ya tiene cobros | admin/tesorería/consejo |
 | `flujo_caja()` | `{ efectivo, banco, cheques_en_cartera, total }` | tesorería/consejo |
 | `resumen_conceptos({ p_periodo })` | Por concepto: `{ codigo, nombre, estimado, cobrado, descuentos, pendiente }` | staff |
-| `resumen_gastos({ p_periodo })` | Por rubro: `{ codigo, nombre, tipo, pagado, pendiente }` | admin/tesorería/consejo/líder |
+| `resumen_gastos({ p_periodo })` | Por rubro **y tipo**: `{ codigo, nombre, tipo, pagado, pendiente }`. Un rubro con gastos fijos y variables viene en dos filas: para mostrarlo, juntarlas con `gastosPorRubro` (`src/lib/gastos-rubro.ts`) | admin/tesorería/consejo/líder |
 | `integrar_caja_porteria({ p_caja, p_observaciones? })` | Caja de portería cerrada → `integrada` en la caja mayor de hoy | admin/tesorería |
 | `solicitar_reapertura_caja` / `reabrir_caja` / `rechazar_reapertura_caja` | Reapertura de caja con motivo y bitácora | guardia pide; admin/tesorería reabren |
 | `aplicar_saldo_favor_cliente({ p_cliente })` | Aplica el crédito del cliente a sus cargos pendientes | admin/guardia/tesorería/líder |

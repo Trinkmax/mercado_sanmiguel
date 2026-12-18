@@ -974,38 +974,71 @@ export function PantallaTotalesMes() {
   );
 }
 
-/** Los gastos del mes por rubro, pagado y pendiente. */
+/** Los gastos del mes, un renglón por rubro; el primero, abierto con los gastos que lo forman. */
 export function PantallaGastosMes() {
-  const gastos = [
-    { codigo: "SJ", nombre: "Sueldos y Jornales", tipo: "Fijo", pagado: 4900000, pendiente: 0 },
-    { codigo: "ALQ", nombre: "Alquiler del Predio", tipo: "Fijo", pagado: 2500000, pendiente: 0 },
-    { codigo: "AGUA", nombre: "Agua de Malagueño", tipo: "Fijo", pagado: 380000, pendiente: 0 },
-    { codigo: "GM", nombre: "Gastos de Mantenimiento", tipo: "Variable", pagado: 420000, pendiente: 180000 },
+  const sueltos = [
+    { fecha: "13/10", nombre: "Factura del mes", tipo: "Fijo", monto: 340000 },
+    { fecha: "30/10", nombre: "Ajuste de cuenta", tipo: "Variable", monto: 40000 },
   ];
+  const rubros: { codigo: string; nombre: string; detalle: string; pagado: number; pendiente?: number }[] = [
+    { codigo: "ALQ", nombre: "Alquiler del Predio", detalle: "1 gasto · Fijo", pagado: 2500000 },
+    { codigo: "GM", nombre: "Gastos de Mantenimiento", detalle: "3 gastos · Variable", pagado: 420000, pendiente: 180000 },
+    { codigo: "SJ", nombre: "Sueldos y Jornales", detalle: "4 gastos · Fijo", pagado: 4900000 },
+  ];
+  const fila = "grid grid-cols-[3rem_minmax(0,1fr)_auto_auto] items-start gap-x-2 px-1.5 py-1.5";
   return (
     <MarcoPantalla titulo="Reportes">
       <Tarjeta>
         <Titulo>Gastos de {MES}</Titulo>
-        <div className="divide-y divide-border">
-          {gastos.map((g) => (
-            <div key={g.codigo} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 py-1.5">
-              <Codigo codigo={g.codigo} />
+        <Resaltado className="ring-offset-card">
+          <div className="rounded-lg bg-muted/50">
+            <div className={fila}>
+              <Codigo codigo="AGUA" />
               <div className="min-w-0">
-                <p className="text-[0.75rem] font-medium">{g.nombre}</p>
-                <Chico>{g.tipo}</Chico>
+                <p className="text-[0.75rem] font-medium">Agua de Malagueño</p>
+                <Chico>
+                  2 gastos · Fijo <Money monto={340000} /> ·{" "}
+                  <span className="whitespace-nowrap">
+                    Variable <Money monto={40000} />
+                  </span>
+                </Chico>
               </div>
-              <div className="text-right text-[0.72rem]">
-                <Money monto={g.pagado} className="font-medium" />
-                {g.pendiente > 0 ? (
-                  <p className="text-pendiente">
-                    <Money monto={g.pendiente} /> pendiente
+              <Money monto={380000} className="text-[0.75rem] font-semibold" />
+              <ChevronDown className="mt-0.5 size-3.5 rotate-180 text-muted-foreground" />
+            </div>
+            {sueltos.map((g) => (
+              <div key={g.nombre} className={cn(fila, "pt-0 text-[0.72rem]")}>
+                <span className="text-muted-foreground tabular">{g.fecha}</span>
+                <span className="min-w-0">
+                  {g.nombre} <span className="text-muted-foreground">· {g.tipo}</span>
+                </span>
+                <Money monto={g.monto} />
+                <span className="size-3.5" />
+              </div>
+            ))}
+          </div>
+        </Resaltado>
+        <div className="divide-y divide-border">
+          {rubros.map((r) => (
+            <div key={r.codigo} className={fila}>
+              <Codigo codigo={r.codigo} />
+              <div className="min-w-0">
+                <p className="text-[0.75rem] font-medium">{r.nombre}</p>
+                <Chico>{r.detalle}</Chico>
+              </div>
+              <div className="text-right text-[0.75rem]">
+                <Money monto={r.pagado} className="font-semibold" />
+                {r.pendiente ? (
+                  <p className="text-[0.72rem] text-pendiente">
+                    <Money monto={r.pendiente} /> pendiente
                   </p>
                 ) : null}
               </div>
+              <ChevronDown className="mt-0.5 size-3.5 text-muted-foreground" />
             </div>
           ))}
         </div>
-        <div className="flex items-baseline justify-between border-t border-border pt-1.5">
+        <div className="flex items-baseline justify-between border-t border-border px-1.5 pt-1.5">
           <p className="text-[0.8rem] font-bold">Total del mes</p>
           <p className="text-right text-[0.72rem]">
             <Money monto={8200000} className="text-[0.85rem] font-bold" />

@@ -13,6 +13,7 @@ import {
 } from "@/lib/format";
 import { CATEGORIAS, categoriasDeRol, LABEL_SEGMENTO, type CategoriaCliente, type Segmento } from "@/lib/segmentos";
 import { montosEstimado, sumarEstimado } from "@/lib/estimado";
+import { gastosPorRubro, pagadoYPendiente } from "@/lib/gastos-rubro";
 import { labelTipoRegistro } from "@/components/comunicaciones/constantes";
 import { etiquetaEspacio } from "@/components/mapa/geometria";
 import { LABEL_COTIZACION, type TipoCotizacion } from "@/lib/dolar";
@@ -1288,22 +1289,8 @@ async function balanceMensual({ supabase, perfil, periodo }: ContextoExportacion
   const conceptos = conceptosRes.data ?? [];
   const totI = sumarEstimado(conceptos);
 
-  const gastosOrdenados = [...(gastosRes.data ?? [])].sort((a, b) =>
-    a.tipo === b.tipo ? a.codigo.localeCompare(b.codigo) : a.tipo === "fijo" ? -1 : 1
-  );
-  const sub = (tipo: "fijo" | "variable") =>
-    gastosOrdenados
-      .filter((g) => g.tipo === tipo)
-      .reduce(
-        (acc, g) => ({ pagado: acc.pagado + n(g.pagado), pendiente: acc.pendiente + n(g.pendiente) }),
-        { pagado: 0, pendiente: 0 }
-      );
-  const fijos = sub("fijo");
-  const variables = sub("variable");
-  const totG = {
-    pagado: fijos.pagado + variables.pagado,
-    pendiente: fijos.pendiente + variables.pendiente,
-  };
+  // Un renglón por rubro, como en Reportes y en la impresión (src/lib/gastos-rubro.ts).
+  const { rubros, fijos, variables, total: totG } = gastosPorRubro(gastosRes.data ?? []);
   const resultado = totI.cobrado - totG.pagado;
   const mes = labelPeriodo(periodo);
 
@@ -1367,23 +1354,22 @@ async function balanceMensual({ supabase, perfil, periodo }: ContextoExportacion
       columnas: [
         { titulo: "Código", ancho: 9 },
         { titulo: "Rubro", ancho: 32 },
-        { titulo: "Tipo", ancho: 10 },
         { titulo: "Pagado", tipo: "moneda" },
         { titulo: "Pendiente", tipo: "moneda" },
+        { titulo: "De eso, fijos", tipo: "moneda" },
+        { titulo: "De eso, variables", tipo: "moneda", ancho: 18 },
       ],
-      filas: gastosOrdenados.map((g) => [
-        g.codigo,
-        g.nombre,
-        etiqueta(LABEL_TIPO_GASTO, g.tipo),
-        n(g.pagado),
-        n(g.pendiente),
-      ]),
+      // Sin gastos de un tipo, la celda queda vacía: se filtra y se suma igual.
+      filas: rubros.map((g) => [g.codigo, g.nombre, g.pagado, g.pendiente, g.fijo || null, g.variable || null]),
       totales: [
-        ["", "Subtotal fijos", "", fijos.pagado, fijos.pendiente],
-        ["", "Subtotal variables", "", variables.pagado, variables.pendiente],
-        ["", "Total gastos", "", totG.pagado, totG.pendiente],
+        ["", "Subtotal fijos", fijos.pagado, fijos.pendiente, pagadoYPendiente(fijos), null],
+        ["", "Subtotal variables", variables.pagado, variables.pendiente, null, pagadoYPendiente(variables)],
+        ["", "Total gastos", totG.pagado, totG.pendiente, pagadoYPendiente(fijos), pagadoYPendiente(variables)],
       ],
-      notas: [`Gastos de ${mes}.`],
+      notas: [
+        `Gastos de ${mes}, un renglón por rubro: pagado + pendiente = fijos + variables.`,
+        "Cada gasto, con su fecha y su descripción, está en la planilla «Gastos».",
+      ],
     },
     {
       nombre: "Resumen",

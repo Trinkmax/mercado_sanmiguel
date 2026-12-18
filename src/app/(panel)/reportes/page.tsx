@@ -7,69 +7,22 @@ import { formatARS, labelPeriodo, periodoActual } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
-import { Codigo } from "@/components/shared/codigo";
 import { Money } from "@/components/shared/money";
 import { BotonExportar } from "@/components/shared/boton-exportar";
 import { SelectorPeriodo } from "@/components/reportes/selector-periodo";
 import { MenuExportar } from "@/components/reportes/menu-exportar";
 import { FilaIngreso, type ResumenConcepto } from "@/components/reportes/fila-ingreso";
+import { GastosPorRubro, type GastoSuelto } from "@/components/reportes/gastos-por-rubro";
+import { etiquetaGasto } from "@/components/gastos/tipos";
 import { montosEstimado, sumarEstimado } from "@/lib/estimado";
+import { gastosPorRubro, pagadoYPendiente } from "@/lib/gastos-rubro";
 import { ChartCobranzaDiaria } from "@/components/charts/chart-cobranza-diaria";
-import { ChartGastosRubro, type GastoRubro } from "@/components/charts/chart-gastos-rubro";
+import { ChartGastosRubro } from "@/components/charts/chart-gastos-rubro";
 import { rangoDelPeriodo, serieDesdeTotales } from "@/components/charts/serie-cobranza";
 
 export const metadata = { title: "Reportes" };
-
-const LABEL_TIPO_GASTO = { fijo: "Fijo", variable: "Variable" } as const;
-
-/** Pagado y pendiente de un rubro (o de un subtotal) en la lista del celular. */
-function MontosGasto({
-  pagado,
-  pendiente,
-  fuerte = false,
-}: {
-  pagado: number | string;
-  pendiente: number | string;
-  fuerte?: boolean;
-}) {
-  return (
-    <dl className="grid grid-cols-2 gap-3">
-      <div className="min-w-0">
-        <dt className="text-sm text-muted-foreground">Pagado</dt>
-        <dd>
-          <Money
-            monto={pagado}
-            className={cn("break-words", fuerte ? "text-lg font-bold" : "text-base font-medium")}
-          />
-        </dd>
-      </div>
-      <div className="min-w-0">
-        <dt className="text-sm text-muted-foreground">Pendiente</dt>
-        <dd>
-          <Money
-            monto={pendiente}
-            className={cn(
-              "break-words",
-              fuerte ? "text-lg font-bold" : "text-base font-medium",
-              Number(pendiente) > 0 && "text-pendiente"
-            )}
-          />
-        </dd>
-      </div>
-    </dl>
-  );
-}
 
 /** Un término del balance con su signo (−, =) pegado adelante: si no entra en el
  * renglón, baja entero y el signo nunca queda colgando. */
@@ -112,9 +65,17 @@ export default async function ReportesPage({
   const rango = rangoDelPeriodo(periodo);
   // Cobros + bono camioneros + ventas sin cliente por día argentino, sumados en SQL
   // (cobranza_diaria, 0024 y 0053): traer las filas se cortaba en 1000 y el gráfico daba menos.
-  const [ingresosRes, gastosRes, cobranzaRes, conceptosIngresoRes] = await Promise.all([
+  const [ingresosRes, gastosRes, gastosSueltosRes, cobranzaRes, conceptosIngresoRes] = await Promise.all([
     supabase.rpc("resumen_conceptos", { p_periodo: periodo }),
     supabase.rpc("resumen_gastos", { p_periodo: periodo }),
+    // Los gastos de cada rubro, con el mismo criterio de mes que resumen_gastos (gastos.periodo).
+    supabase
+      .from("gastos")
+      .select("id, descripcion, tipo, monto, estado, fecha_pago, vencimiento, rubro:rubros_gasto(codigo, nombre)")
+      .eq("org_id", perfil.org_id)
+      .eq("periodo", periodo)
+      .neq("estado", "anulado")
+      .order("creado_en"),
     supabase.rpc("cobranza_diaria", { p_desde: rango.desde, p_hasta: rango.hasta }),
     supabase.from("conceptos").select("codigo").eq("org_id", perfil.org_id).eq("tipo", "ingreso"),
   ]);
@@ -123,20 +84,36 @@ export default async function ReportesPage({
   const hayCobros = serieCobranza.some((p) => p.monto > 0);
 
   const ingresos = (ingresosRes.data ?? []) as ResumenConcepto[];
-  const gastos = [...(gastosRes.data ?? [])].sort((a, b) =>
-    a.tipo === b.tipo ? a.codigo.localeCompare(b.codigo) : a.tipo === "fijo" ? -1 : 1
-  );
 
-  // Total por rubro (pagado + pendiente) para el gráfico de barras.
-  const totalesRubro = new Map<string, GastoRubro>();
-  for (const g of gastos) {
-    const total = Number(g.pagado) + Number(g.pendiente);
-    const previo = totalesRubro.get(g.codigo);
-    if (previo) previo.total += total;
-    else totalesRubro.set(g.codigo, { codigo: g.codigo, nombre: g.nombre, total });
-  }
-  const gastosGrafico = [...totalesRubro.values()];
+  // Un renglón por rubro, aunque haya tenido gastos fijos y variables (src/lib/gastos-rubro.ts).
+  const gastos = gastosPorRubro(gastosRes.data ?? []);
+  const gastosGrafico = gastos.rubros.map((r) => ({
+    codigo: r.codigo,
+    nombre: r.nombre,
+    total: pagadoYPendiente(r),
+  }));
   const hayGastosConMonto = gastosGrafico.some((g) => g.total > 0);
+
+  // Lo que se abre al tocar un rubro, por fecha. Si no se pudo leer, los totales salen igual.
+  if (gastosSueltosRes.error) console.error("reportes: gastos sueltos", gastosSueltosRes.error.message);
+  const gastosSueltos = new Map<string, GastoSuelto[]>();
+  for (const g of gastosSueltosRes.data ?? []) {
+    if (!g.rubro) continue;
+    const suelto: GastoSuelto = {
+      id: g.id,
+      etiqueta: etiquetaGasto(g.descripcion, g.rubro.nombre),
+      tipo: g.tipo,
+      monto: Number(g.monto),
+      pagado: g.estado === "pagado",
+      fecha: g.estado === "pagado" ? g.fecha_pago : g.vencimiento,
+    };
+    const previos = gastosSueltos.get(g.rubro.codigo);
+    if (previos) previos.push(suelto);
+    else gastosSueltos.set(g.rubro.codigo, [suelto]);
+  }
+  for (const lista of gastosSueltos.values()) {
+    lista.sort((a, b) => (a.fecha ?? "9999-12-31").localeCompare(b.fecha ?? "9999-12-31"));
+  }
 
   // Estimado = cobrado + falta cobrar: lo que se espera cobrar si los que están en término
   // pagan en término (src/lib/estimado.ts, igual en todo el sistema). Aparte, el tope si pagan
@@ -156,24 +133,7 @@ export default async function ReportesPage({
     .filter((f) => codigosIngreso.has(f.codigo))
     .reduce((acc, f) => acc + montosEstimado(f).estimado, 0);
 
-  const subtotalGastos = (tipo: "fijo" | "variable") =>
-    gastos
-      .filter((g) => g.tipo === tipo)
-      .reduce(
-        (acc, g) => ({
-          pagado: acc.pagado + Number(g.pagado),
-          pendiente: acc.pendiente + Number(g.pendiente),
-        }),
-        { pagado: 0, pendiente: 0 }
-      );
-  const totFijos = subtotalGastos("fijo");
-  const totVariables = subtotalGastos("variable");
-  const totGastos = {
-    pagado: totFijos.pagado + totVariables.pagado,
-    pendiente: totFijos.pendiente + totVariables.pendiente,
-  };
-
-  const resultado = totIngresos.cobrado - totGastos.pagado;
+  const resultado = totIngresos.cobrado - gastos.total.pagado;
 
   return (
     <div className="space-y-8">
@@ -322,7 +282,7 @@ export default async function ReportesPage({
           <CardTitle className="text-lg">Gastos de {labelPeriodo(periodo)}</CardTitle>
         </CardHeader>
         <CardContent>
-          {gastos.length === 0 ? (
+          {gastos.rubros.length === 0 ? (
             <EmptyState
               icono={Receipt}
               titulo="Sin gastos este mes"
@@ -335,105 +295,7 @@ export default async function ReportesPage({
                   <ChartGastosRubro data={gastosGrafico} />
                 </div>
               ) : null}
-              {/* Celular: cada rubro es una ficha con sus dos montos a la vista */}
-              <div className="md:hidden">
-                <ul className="divide-y">
-                  {gastos.map((g) => (
-                    <li
-                      key={`${g.codigo}-${g.tipo}`}
-                      className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 py-3 first:pt-0"
-                    >
-                      <Codigo codigo={g.codigo} className="mt-0.5" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium break-words">{g.nombre}</p>
-                        <p className="text-sm text-muted-foreground">{LABEL_TIPO_GASTO[g.tipo]}</p>
-                      </div>
-                      <div className="col-start-2">
-                        <MontosGasto pagado={g.pagado} pendiente={g.pendiente} />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-3 space-y-4 rounded-lg bg-muted/50 p-3">
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium">Subtotal fijos</p>
-                    <MontosGasto pagado={totFijos.pagado} pendiente={totFijos.pendiente} />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium">Subtotal variables</p>
-                    <MontosGasto pagado={totVariables.pagado} pendiente={totVariables.pendiente} />
-                  </div>
-                  <div className="space-y-1 border-t pt-3">
-                    <p className="text-base font-bold">Total del mes</p>
-                    <MontosGasto pagado={totGastos.pagado} pendiente={totGastos.pendiente} fuerte />
-                  </div>
-                </div>
-              </div>
-
-              {/* Desde tablet: la tabla de cuatro columnas entra entera */}
-              <Table className="text-sm max-md:hidden">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Rubro</TableHead>
-                    <TableHead>Tipo</TableHead>
-                    <TableHead className="text-right">Pagado</TableHead>
-                    <TableHead className="text-right">Pendiente</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {gastos.map((g) => (
-                    <TableRow key={`${g.codigo}-${g.tipo}`}>
-                      <TableCell className="whitespace-normal">
-                        <span className="flex items-center gap-3">
-                          <Codigo codigo={g.codigo} className="shrink-0" />
-                          <span className="min-w-0 font-medium break-words">{g.nombre}</span>
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {LABEL_TIPO_GASTO[g.tipo]}
-                      </TableCell>
-                      <TableCell className="text-right tabular">
-                        <Money monto={g.pagado} />
-                      </TableCell>
-                      <TableCell className="text-right tabular">
-                        <Money
-                          monto={g.pendiente}
-                          className={Number(g.pendiente) > 0 ? "text-pendiente" : undefined}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow>
-                    <TableCell colSpan={2}>Subtotal fijos</TableCell>
-                    <TableCell className="text-right tabular">
-                      <Money monto={totFijos.pagado} />
-                    </TableCell>
-                    <TableCell className="text-right tabular">
-                      <Money monto={totFijos.pendiente} />
-                    </TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell colSpan={2}>Subtotal variables</TableCell>
-                    <TableCell className="text-right tabular">
-                      <Money monto={totVariables.pagado} />
-                    </TableCell>
-                    <TableCell className="text-right tabular">
-                      <Money monto={totVariables.pendiente} />
-                    </TableCell>
-                  </TableRow>
-                  <TableRow className="text-base font-bold">
-                    <TableCell colSpan={2}>Total del mes</TableCell>
-                    <TableCell className="text-right tabular">
-                      <Money monto={totGastos.pagado} />
-                    </TableCell>
-                    <TableCell className="text-right tabular">
-                      <Money monto={totGastos.pendiente} />
-                    </TableCell>
-                  </TableRow>
-                </TableFooter>
-              </Table>
+              <GastosPorRubro resumen={gastos} gastos={gastosSueltos} />
             </>
           )}
         </CardContent>
@@ -453,7 +315,7 @@ export default async function ReportesPage({
               />
             </TerminoBalance>
             <TerminoBalance signo={Minus} etiqueta="Gastado (pagado)">
-              <Money monto={totGastos.pagado} className="text-2xl font-bold" />
+              <Money monto={gastos.total.pagado} className="text-2xl font-bold" />
             </TerminoBalance>
             <TerminoBalance signo={Equal} etiqueta="Resultado del mes">
               <Money

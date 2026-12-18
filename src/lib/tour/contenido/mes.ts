@@ -349,7 +349,7 @@ export const REPORTES: ContenidoCapitulo = {
       ancla: "reportes-gastos",
       titulo: "Lo que se gastó",
       texto:
-        "Los gastos del mes por rubro, con lo pagado y lo pendiente, separados en fijos y variables. Salen de lo que se carga en «Gastos».",
+        "Cada rubro va una sola vez, con todo lo que se gastó en el mes; si tuvo gastos fijos y variables, dice cuánto de cada uno. Al tocar un rubro se abren los gastos que lo forman. Salen de lo que se carga en «Gastos».",
       pantalla: PantallaGastosMes,
     },
     {
