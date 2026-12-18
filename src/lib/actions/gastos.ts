@@ -469,6 +469,41 @@ export async function corregirMontoGasto(input: unknown): Promise<ActionResult> 
   return ok(undefined);
 }
 
+const tipoGastoSchema = z.object({
+  id: z.uuid("No se reconoce el gasto. Actualizá la página."),
+  tipo: z.enum(["fijo", "variable"], "Elegí si es fijo o variable."),
+});
+
+/**
+ * Pasa un gasto de fijo a variable, o al revés, cuando se cargó con el tipo equivocado.
+ * También uno pagado: no toca el monto, el pago ni la caja, solo en qué subtotal entra en el
+ * reporte de su mes. Los que se cargaron solos son fijos por su rubro, y eso se cambia en
+ * Configuración → Rubros de gasto.
+ */
+export async function cambiarTipoGasto(input: unknown): Promise<ActionResult> {
+  const perfil = await requireRol("admin", "tesoreria", "lider");
+  const parsed = tipoGastoSchema.safeParse(input);
+  if (!parsed.success) return fallo(parsed.error.issues[0].message);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("gastos")
+    .update({ tipo: parsed.data.tipo })
+    .eq("id", parsed.data.id)
+    .eq("org_id", perfil.org_id)
+    .eq("automatico", false)
+    .neq("estado", "anulado")
+    .select("id");
+
+  if (error) return fallo(error);
+  if (!data || data.length === 0)
+    return fallo("Ese gasto ya no se puede cambiar. Actualizá la página.");
+
+  revalidarGastos();
+  revalidatePath("/reportes");
+  return ok(undefined);
+}
+
 /**
  * Adjunta (o reemplaza) la factura de un gasto. Si ya estaba pagado vuelve a
  * quedar "sin validar" para que Tesorería controle la factura nueva.

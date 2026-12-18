@@ -215,6 +215,7 @@ export default async function GastosPage({
           }
         : null,
     mes: conMes ? labelPeriodo(g.periodo) : null,
+    mesEnFrase: labelPeriodo(g.periodo).toLowerCase(),
     dolares: {
       moneda: g.moneda,
       montoUsd: g.monto_usd === null ? null : Number(g.monto_usd),

@@ -347,6 +347,8 @@ export const GASTOS: ContenidoCapitulo = {
         titulo: "Fijos, variables y pagados",
         texto:
           "Con «Todos», «Fijos» y «Variables» mirás solo una parte de la lista. Lo que ya se pagó queda más abajo, en «Pagados»: mientras quede algo por pagar, está cerrado para que no moleste.",
+        consejo:
+          "¿Un gasto quedó como fijo y era variable, o al revés? Tocá esa palabra en el gasto, la que tiene el lápiz, y lo cambiás. También en los que ya están pagados.",
         pantalla: PantallaListaGastos,
         sinAncla: {
           texto:

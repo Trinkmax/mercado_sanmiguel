@@ -12,6 +12,7 @@ import {
   FileWarning,
   Landmark,
   Paperclip,
+  Pencil,
   Percent,
   Plus,
   Printer,
@@ -113,6 +114,16 @@ function BandaTotal() {
       </div>
       <Money monto={4870000} className="shrink-0 text-[1rem] font-bold" />
     </div>
+  );
+}
+
+/** «Fijo» o «Variable» en la fila de un gasto: se toca para corregirlo. */
+function TipoConLapiz({ children }: { children: string }) {
+  return (
+    <span className="inline-flex items-center gap-0.5 font-medium text-foreground/80 underline decoration-dotted underline-offset-2">
+      {children}
+      <Pencil className="size-2.5" strokeWidth={2} />
+    </span>
   );
 }
 
@@ -606,7 +617,8 @@ export function PortadaGastos() {
           rubro="Seguros Varios"
           detalle={
             <>
-              Fijo · <span className="font-semibold text-pendiente">Venció 28/09</span>
+              <TipoConLapiz>Fijo</TipoConLapiz> ·{" "}
+              <span className="font-semibold text-pendiente">Venció 28/09</span>
             </>
           }
           monto={185000}
@@ -850,7 +862,7 @@ export function PantallaFacturaGasto() {
           <Money monto={18500} className="shrink-0 text-[0.8rem] font-bold" />
         </div>
         <p className="flex flex-wrap items-center gap-1 text-[0.72rem] text-muted-foreground">
-          <Codigo codigo="GL" /> Gastos de Limpieza · Variable · Vencía 05/10
+          <Codigo codigo="GL" /> Gastos de Limpieza · <TipoConLapiz>Variable</TipoConLapiz> · Vencía 05/10
         </p>
         <p className="text-[0.72rem] text-muted-foreground">
           <span className="font-medium text-foreground">Caja del 30/09 · Efectivo</span> · pagado el 30/09 por Marta
@@ -926,7 +938,8 @@ export function PantallaListaGastos() {
           rubro="Seguros Varios"
           detalle={
             <>
-              Fijo · <span className="font-semibold text-pendiente">Venció 28/09</span>
+              <TipoConLapiz>Fijo</TipoConLapiz> ·{" "}
+              <span className="font-semibold text-pendiente">Venció 28/09</span>
             </>
           }
           monto={185000}

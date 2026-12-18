@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FileText, Undo2 } from "lucide-react";
 import { formatFecha, formatFechaHora } from "@/lib/format";
 import { formatUSD, textoCotizacion } from "@/lib/dolar";
+import { LABEL_TIPO_GASTO } from "@/lib/gastos-rubro";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Codigo } from "@/components/shared/codigo";
@@ -9,8 +10,9 @@ import { Money } from "@/components/shared/money";
 import { Sello } from "@/components/shared/sello";
 import { AccionesGasto } from "@/components/gastos/acciones-gasto";
 import { AdjuntarFactura } from "@/components/gastos/adjuntar-factura";
+import { CambiarTipo } from "@/components/gastos/cambiar-tipo";
 import { SelloComprobante } from "@/components/gastos/sello-comprobante";
-import { LABEL_MEDIO_GASTO, type CajaElegible, type DolaresGasto } from "@/components/gastos/tipos";
+import { LABEL_MEDIO_GASTO, textoMontoGasto, type CajaElegible, type DolaresGasto } from "@/components/gastos/tipos";
 import type { InicioCuentas } from "@/components/gastos/selector-origen";
 import type { SaldosDolares } from "@/components/gastos/pago-en-dolares";
 
@@ -42,6 +44,8 @@ export type GastoFila = {
   revertido: { por: string; en: string; motivo: string } | null;
   /** "Agosto 2026" cuando se lista fuera de su mes (impagos de meses anteriores). */
   mes?: string | null;
+  /** "agosto de 2026": el mes en el que suma, siempre. */
+  mesEnFrase: string;
   /** 0072: gasto en dólares o pagado con dólares. */
   dolares: DolaresGasto;
   /** 0073: pagado desde la cuenta de Mercado Pago de Tesorería. */
@@ -166,7 +170,21 @@ export function FilaGasto({
         <p className="text-sm text-muted-foreground">
           {g.rubroCodigo ? <Codigo codigo={g.rubroCodigo} className="mr-1.5 align-middle" /> : null}
           {rubro ? `${rubro} · ` : ""}
-          {g.automatico ? "Fijo · se cargó solo" : g.tipo === "fijo" ? "Fijo" : "Variable"}
+          {g.automatico ? (
+            "Fijo · se cargó solo"
+          ) : puedeOperar && g.estado !== "anulado" ? (
+            <CambiarTipo
+              gasto={{
+                id: g.id,
+                etiqueta: g.etiqueta,
+                tipo: g.tipo,
+                textoMonto: textoMontoGasto(g.monto, g.dolares),
+                mes: g.mesEnFrase,
+              }}
+            />
+          ) : (
+            LABEL_TIPO_GASTO[g.tipo]
+          )}
           <span className="xl:hidden">
             {" · "}
             {vencimiento}
