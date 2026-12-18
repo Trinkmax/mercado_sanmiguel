@@ -39,6 +39,9 @@ export const metadata = { title: "Gastos" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Un fijo que se pagó en parte. */
+const FALTA_UNA_PARTE = "Falta una parte";
+
 const COLUMNAS_GASTO =
   "id, descripcion, tipo, automatico, monto, estado, vencimiento, periodo, fecha_pago, medio_pago, pagado_desde, pagado_por, pagado_en, factura_path, comprobante_validado, notas, pago_revertido_por, pago_revertido_en, pago_revertido_motivo, moneda, monto_usd, cotizacion, cotizacion_tipo, pago_en_dolares, mercadopago, rubro:rubros_gasto(codigo, nombre), caja:cajas(fecha)";
 
@@ -256,11 +259,16 @@ export default async function GastosPage({
   const estadoFijo = (r: (typeof rubrosFijos)[number]): string => {
     const delRubro = filas.filter((g) => g.rubroCodigo === r.codigo);
     const auto = delRubro.find((g) => g.automatico);
-    const aMano = delRubro.find((g) => !g.automatico && g.tipo === "fijo" && g.estado !== "anulado");
-    if (auto?.estado === "pagado") return "Pagado";
+    const aMano = delRubro.filter((g) => !g.automatico && g.tipo === "fijo" && g.estado !== "anulado");
+    // Pagado en parte con un cheque: lo que falta es otro fijo del rubro, «Resto de…» (0074).
+    const faltaAlgo = aMano.some((g) => g.estado === "pendiente");
+    if (auto?.estado === "pagado") return faltaAlgo ? FALTA_UNA_PARTE : "Pagado";
     if (auto?.estado === "pendiente") return "Por pagar";
     if (auto?.estado === "anulado") return "Anulado";
-    if (aMano) return aMano.estado === "pagado" ? "Pagado (cargado a mano)" : "Cargado a mano";
+    if (aMano.length > 0) {
+      if (!faltaAlgo) return "Pagado (cargado a mano)";
+      return aMano.some((g) => g.estado === "pagado") ? FALTA_UNA_PARTE : "Cargado a mano";
+    }
     if (r.fijo_desde && r.fijo_desde > periodo) return `Desde ${labelPeriodo(r.fijo_desde).toLowerCase()}`;
     if (esFuturo) return "Se carga el 1°";
     return "No se cargó";
@@ -537,9 +545,11 @@ export default async function GastosPage({
                           className={
                             estado === "Por pagar"
                               ? "font-semibold text-pendiente"
-                              : estado.startsWith("Pagado")
-                                ? "font-semibold text-pagado"
-                                : "font-medium text-foreground"
+                              : estado === FALTA_UNA_PARTE
+                                ? "font-semibold text-parcial"
+                                : estado.startsWith("Pagado")
+                                  ? "font-semibold text-pagado"
+                                  : "font-medium text-foreground"
                           }
                         >
                           {estado}
